@@ -259,3 +259,134 @@ test('EMScene full-canvas synthesis studio & all studioVisual kinds preserve exa
   assert.equal(scene.getState().hasStudioVisual, false);
   scene.destroy();
 });
+
+test('Vision §8 canonical streaming: Var(kX) = k²σ² vs Var(X₁ + ... + Xₖ) = kσ² on 9709-6.2', () => {
+  const s2Topic = Content.TOPICS.find(t => t.section === '9709-6.2');
+  assert.ok(s2Topic, '9709-6.2 topic exists');
+  const prob = Content.generate(s2Topic.id, 2, 11);
+  const variation = Engine.buildDomainVariation(prob);
+  assert.ok(variation, 'domain variation generated for 9709-6.2');
+  assert.match(variation.title, /scaling one variable|kX/i);
+  assert.equal(variation.correctPrediction, 'quad-vs-linear');
+  const res = variation.evaluate(2);
+  assert.equal(res.curves.length, 2, 'plots both scaled kX and independent sum curves');
+  assert.match(res.metrics[0].label, /Var\(2X\)/);
+  assert.match(res.metrics[1].label, /Var\(ΣX/);
+});
+
+test('New Counterexample conjectures disprove Var(aX+b)=aVar(X)+b and f(g(x))=g(f(x)) and catch coincidences', () => {
+  // Variance linearity conjecture
+  let ceVar = null;
+  for (let seed = 1; seed <= 12; seed++) {
+    const c = Engine.buildCounterexampleChallenge({ sectionId: '9709-6.2', group: 'Statistics' }, seed);
+    if (c.id === 'ce-variance-scale') { ceVar = c; break; }
+  }
+  assert.ok(ceVar, 'ce-variance-scale available on 9709-6.2');
+  const varCoinc = Engine.verifyCounterexample(ceVar, { a: '1', b: '0' });
+  assert.equal(varCoinc.ok, false);
+  assert.equal(varCoinc.kind, 'coincidence');
+  const varDisproof = Engine.verifyCounterexample(ceVar, { a: '2', b: '3' });
+  assert.equal(varDisproof.ok, true);
+  assert.equal(varDisproof.lhs, 4);
+  assert.equal(varDisproof.rhs, 5);
+
+  // Composition commutativity conjecture (echoing Vision §8: f(g(2))=15 vs g(f(2))=28)
+  let ceComp = null;
+  for (let seed = 1; seed <= 12; seed++) {
+    const c = Engine.buildCounterexampleChallenge({ sectionId: '9709-1.2', group: 'Pure' }, seed);
+    if (c.id === 'ce-composition-commute') { ceComp = c; break; }
+  }
+  assert.ok(ceComp, 'ce-composition-commute available on 9709-1.2');
+  const compDisproof = Engine.verifyCounterexample(ceComp, { x: '2' });
+  assert.equal(compDisproof.ok, true);
+  assert.equal(compDisproof.lhs, 15);
+  assert.equal(compDisproof.rhs, 28);
+});
+
+test('Branching Synoptic Investigations cover 8 domains including trig waves and series with ECF on Part (c) shifts', () => {
+  const trigInv = Engine.buildSynopticInvestigation({ sectionId: '9709-1.5', group: 'Pure', topicId: 'trig' }, 3);
+  assert.equal(trigInv.id, 'syn-trig-wave');
+  assert.ok(trigInv.parts[2].branchTag, 'Part (c) has explicit condition-shift branch tag');
+  // Deliberately enter wrong R in Part (a) and carry it consistently into Part (b) & shifted Part (c)
+  const wrongR = trigInv.parts[0].exactValue + 2;
+  const baseC = trigInv.parts[1].exactValue - trigInv.parts[0].exactValue;
+  const ecfCheck = Engine.verifySynopticInvestigation(trigInv, {
+    a: String(wrongR),
+    b: String(baseC + wrongR),
+    c: String((baseC + 2) - wrongR / 2)
+  });
+  assert.equal(ecfCheck.ecfCount, 2, 'ECF method marks awarded across both Part (b) and shifted Part (c)');
+
+  const serInv = Engine.buildSynopticInvestigation({ sectionId: '9709-1.6', group: 'Pure', topicId: 'geometric' }, 5);
+  assert.equal(serInv.id, 'syn-series-growth');
+  assert.ok(serInv.parts[2].branchTag);
+  const exactSer = Engine.verifySynopticInvestigation(serInv, {
+    a: String(serInv.parts[0].exactValue),
+    b: String(serInv.parts[1].exactValue),
+    c: String(serInv.parts[2].exactValue)
+  });
+  assert.equal(exactSer.ok, true);
+  assert.equal(exactSer.exactCount, 3);
+});
+
+test('Expanded 12-domain buildStrategicComparison & buildConditionRevision provide bespoke strategies and assumption shifts', () => {
+  const cases = [
+    ['functions', 'sequential', 'rev-composition-order'],
+    ['trigonometry', 'identity', 'rev-trig-units'],
+    ['geometric', 'closed-form', 'rev-series-divergence'],
+    ['integration', 'antiderivative', 'rev-signed-area'],
+    ['exponential', 'log-linearise', 'rev-exp-boundary'],
+    ['iteration', 'fixed-point', 'rev-iteration-diverge']
+  ];
+  for (const [topicId, expectedRec, expectedRev] of cases) {
+    const prob = Content.generate(topicId, 2, 7);
+    const comp = Engine.buildStrategicComparison(prob);
+    assert.equal(comp.recommendedId, expectedRec, `${topicId} uses bespoke strategy ${expectedRec}`);
+    assert.equal(comp.methods.length, 2);
+    const rev = Engine.buildConditionRevision(prob, 7);
+    assert.equal(rev.id, expectedRev, `${topicId} uses bespoke condition shift ${expectedRev}`);
+    assert.ok(rev.brokenStepIds.length >= 1 && rev.survivingStepIds.length >= 1);
+  }
+});
+
+test('4-dimension DAG-backed ICAP buildStepJustificationChallenge rotates across principle, dependency, consequence, and assumption', () => {
+  const quad = Content.generate('quadratic', 2, 3);
+  const seenDims = new Set();
+  for (let seed = 1; seed <= 25; seed++) {
+    const ch = Engine.buildStepJustificationChallenge(quad, seed);
+    assert.ok(ch && ch.badge && ch.options.length >= 3);
+    seenDims.add(ch.dimension);
+    const okRes = Engine.verifyStepJustification(ch, ch.correctId);
+    assert.equal(okRes.ok, true);
+    const wrongOpt = ch.options.find(o => o.id !== ch.correctId);
+    const badRes = Engine.verifyStepJustification(ch, wrongOpt.id);
+    assert.equal(badRes.ok, false);
+  }
+  assert.ok(seenDims.has('principle') && seenDims.has('dependency') && seenDims.has('consequence') && seenDims.has('assumption'),
+    `Expected all 4 ICAP dimensions, got: ${[...seenDims].join(', ')}`);
+});
+
+test('Curriculum.summarizeHabitsProfile computes honest 6-dimension evidence counts without fake scores', () => {
+  const empty = Curriculum.summarizeHabitsProfile({}, [], []);
+  assert.equal(empty.length, 6);
+  assert.ok(empty.every(h => h.status === 'Not yet evidenced' && h.count === 0));
+
+  const populated = Curriculum.summarizeHabitsProfile({
+    quadratic: {
+      records: [
+        { mode: 'arrange', outcome: 'clean', day: '2026-12-05', mixedReview: false },
+        { mode: 'critique', outcome: 'clean', day: '2026-12-05', mixedReview: false },
+        { mode: 'mindseye', outcome: 'clean', day: '2026-12-05', mixedReview: false },
+        { mode: 'proof', outcome: 'clean', day: '2026-12-06', mixedReview: false },
+        { mode: 'solve', outcome: 'clean', day: '2026-12-06', mixedReview: true, methodReview: 'checked' }
+      ]
+    }
+  }, [], [{ reflection: 'Doubling u quadrupled the climb while h0 stayed fixed.' }]);
+  assert.equal(populated.find(h => h.id === 'structure').count, 1);
+  assert.equal(populated.find(h => h.id === 'diagnosis').count, 1);
+  assert.equal(populated.find(h => h.id === 'streaming').count, 2);
+  assert.equal(populated.find(h => h.id === 'synthesis').count, 1);
+  assert.equal(populated.find(h => h.id === 'independent').count, 2);
+  assert.equal(populated.find(h => h.id === 'retention').count, 2);
+});
+

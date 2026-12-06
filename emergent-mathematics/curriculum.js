@@ -359,5 +359,29 @@
     ].filter(Boolean).join('\n')).join('\n');
   }
 
-  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,DIAGNOSTIC_META,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeDiagnosticEntry,summarizeDiagnostics,buildConceptGraph,findFoundationBridge,safeNotebookEntry,formatNotebookMarkdown};
+  function summarizeHabitsProfile(statsByTopic={},diagnostics=[],notebook=[]){
+    const allRecords=Object.values(statsByTopic||{}).flatMap(s=>Array.isArray(s?.records)?s.records:[]);
+    const cleanIn=modes=>allRecords.filter(r=>r.outcome==='clean'&&modes.includes(r.mode)).length;
+    const structureCount=cleanIn(['arrange','select','complete']);
+    const diagnosisCount=cleanIn(['critique','counterexample']);
+    const reflections=(Array.isArray(notebook)?notebook:[]).filter(e=>e?.reflection&&e.reflection.trim().length>5).length;
+    const streamingCount=cleanIn(['mindseye'])+reflections;
+    const synthesisCount=cleanIn(['synthesize','proof','synoptic']);
+    const independentCount=cleanIn(['solve']);
+    const writtenChecked=allRecords.filter(r=>r.methodReview==='checked').length;
+    const days=new Set(allRecords.filter(r=>r.outcome==='clean').map(r=>r.day||calendarDay(r.date)).filter(Boolean));
+    const mixedClean=allRecords.filter(r=>r.outcome==='clean'&&r.mixedReview).length;
+    const retentionCount=Math.max(0,days.size-1)+mixedClean;
+    const level=(n,hi)=>n>=hi?'Demonstrated':n>0?'Emerging':'Not yet evidenced';
+    return [
+      {id:'structure',label:'Logical structure & dependencies',count:structureCount,status:level(structureCount,5),detail:`${structureCount} clean scaffolded solution${structureCount===1?'':'s'}`,next:'Use Order / Choose steps and test the Causal & Dependency check.'},
+      {id:'diagnosis',label:'Error & counterexample diagnosis',count:diagnosisCount,status:level(diagnosisCount,3),detail:`${diagnosisCount} flaw or counterexample check${diagnosisCount===1?'':'s'}`,next:'Practise Spot the flaw or Disprove by counterexample.'},
+      {id:'streaming',label:'Mental visualisation & streaming',count:streamingCount,status:level(streamingCount,3),detail:`${cleanIn(['mindseye'])} Mind’s Eye · ${reflections} what-if reflection${reflections===1?'':'s'}`,next:'Try Visualise in your mind’s eye and log a What-If reflection.'},
+      {id:'synthesis',label:'Proof, modelling & multi-part synthesis',count:synthesisCount,status:level(synthesisCount,3),detail:`${synthesisCount} synthesis / proof / synoptic check${synthesisCount===1?'':'s'}`,next:'Explore Shape a model, Construct a proof, or Multi-part investigation.'},
+      {id:'independent',label:'Independent solving & written methods',count:independentCount+writtenChecked,status:level(independentCount+writtenChecked,4),detail:`${independentCount} unassisted solve${independentCount===1?'':'s'} · ${writtenChecked} written self-review${writtenChecked===1?'':'s'}`,next:'Solve without cards, pick a strategy first, and self-review your written argument.'},
+      {id:'retention',label:'Delayed retention & mixed transfer',count:retentionCount,status:level(retentionCount,3),detail:`${days.size} active day${days.size===1?'':'s'} · ${mixedClean} mixed-review solve${mixedClean===1?'':'s'}`,next:'Return on a second calendar day and test yourself in Independent mixed review.'}
+    ];
+  }
+
+  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,DIAGNOSTIC_META,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeDiagnosticEntry,summarizeDiagnostics,buildConceptGraph,findFoundationBridge,safeNotebookEntry,formatNotebookMarkdown,summarizeHabitsProfile};
 });

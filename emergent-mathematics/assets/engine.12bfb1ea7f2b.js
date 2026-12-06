@@ -921,6 +921,99 @@
     const sec = String(problem.sectionId || '');
     const safeEval = (fn, x) => { try { const v = fn(x); return Number.isFinite(v) ? v : NaN; } catch (_) { return NaN; } };
 
+    // 0. Canonical Vision §8 streaming lab for 9709-6.2 Combinations of Random Variables:
+    // Var(kX) = k²σ² vs Var(X₁ + ... + Xₖ) = kσ² (works on both continuous/discrete distributions and variance graphs)
+    if (sec === '9709-6.2' || /s2-combinations|linear combination|independent cop/i.test(`${problem.topicId || ''} ${problem.title || ''} ${problem.question || ''}`)) {
+      const samples = 60;
+      const dx = xSpan / samples;
+      let area = 0, weighted = 0, weighted2 = 0;
+      for (let i = 0; i <= samples; i++) {
+        const x = xMin + i * dx;
+        const y = safeEval(primary.fn, x);
+        if (Number.isFinite(y) && y >= 0) {
+          const w = (i === 0 || i === samples) ? 0.5 : 1;
+          area += w * y * dx;
+          weighted += w * x * y * dx;
+          weighted2 += w * x * x * y * dx;
+        }
+      }
+      const mu = area > 1e-6 ? weighted / area : midX;
+      const ver = problem.verification || {};
+      const givensText = Array.isArray(problem.givens) ? problem.givens.join(' ') : '';
+      const varMatch = givensText.match(/Var\([^)]*\)\s*=\s*([0-9]+(?:\.[0-9]+)?)/i);
+      const exactVar = Number.isFinite(ver.variance) && ver.variance > 0
+        ? ver.variance
+        : (ver.kind === 'poissonSum' && Number.isFinite(ver.a) && Number.isFinite(ver.b))
+          ? (ver.a + ver.b)
+          : (varMatch ? Number(varMatch[1]) : NaN);
+      const baseVar = Number.isFinite(exactVar) && exactVar > 0
+        ? exactVar
+        : Math.max(0.25, area > 1e-6 ? (weighted2 / area - mu * mu) : (xSpan / 6) ** 2);
+      const baseSd = Math.sqrt(baseVar);
+      const isVarianceGraph = s.kind !== 'distribution' && /variance/i.test(`${s.yLabel || ''} ${primary.label || ''}`);
+      const gauss = (x, m, sd) => Math.exp(-0.5 * ((x - m) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI));
+      const sampleYs = [];
+      for (let i = 0; i <= 20; i++) {
+        const yv = safeEval(primary.fn, xMin + (xSpan * i) / 20);
+        if (Number.isFinite(yv)) sampleYs.push(yv);
+      }
+      const plotCeiling = sampleYs.length ? Math.max(1, ...sampleYs.map(Math.abs)) : 1;
+      const bellScale = s.kind === 'distribution' ? 1 : (plotCeiling * 0.85) / Math.max(1e-6, gauss(mu, mu, baseSd));
+      const fmtV = v => Number.isInteger(v) ? String(v) : v.toFixed(2);
+      return {
+        title: 'Compare scaling one variable (kX) vs summing independent copies (X₁ + … + Xₖ)',
+        prompt: 'Compare doubling one measurement (2X) against adding two independent measurements (X₁ + X₂), each with variance σ². Before testing on the curve, predict how Var(2X) compares with Var(X₁ + X₂).',
+        parameter: { label: 'Multiplier / copies k', unit: '', min: 1, max: 4, step: 1, base: 1, test: 2 },
+        predictionOptions: [
+          { id: 'quad-vs-linear', label: 'Var(kX) = k²σ² grows quadratically (4σ² at k = 2), whereas Var(X₁ + … + Xₖ) = kσ² grows only linearly (2σ²).' },
+          { id: 'both-equal', label: 'Both 2X and X₁ + X₂ have the exact same variance 2σ² because they have the same mean.' },
+          { id: 'both-four', label: 'Both 2X and X₁ + X₂ quadruple the variance to 4σ².' }
+        ],
+        correctPrediction: 'quad-vs-linear',
+        explain: val => {
+          const k = Math.max(1, Math.round(val));
+          const varScaled = baseVar * k * k;
+          const varIndep = baseVar * k;
+          return `For k = ${k} (with σ² = ${fmtV(baseVar)}), scaling ONE variable multiplies its deviation by ${k}, so Var(${k}X) = ${k}²σ² = ${fmtV(varScaled)} (spread ×${k}). Adding ${k} independent copies lets random fluctuations partially cancel, giving Var(X₁ + … + X_${k}) = ${k}σ² = ${fmtV(varIndep)} (spread ×√${k} ≈ ${Math.sqrt(k).toFixed(2)}).`;
+        },
+        evaluate: val => {
+          const k = Math.max(1, Math.round(val));
+          const sqrtK = Math.sqrt(k);
+          const curves = isVarianceGraph
+            ? [
+                { label: `Linear independent sum |a|σ² (at ${k}: ${fmtV(baseVar * k)})`, fn: x => baseVar * Math.abs(x) },
+                { label: `Scaled Var(${k}X) = ${k * k}σ² (${fmtV(baseVar * k * k)})`, fn: () => baseVar * k * k }
+              ]
+            : [
+                {
+                  label: `Sum X₁+…+X_${k} (Var = ${k}σ²)`,
+                  fn: x => {
+                    if (s.params?.discrete || s.kind !== 'distribution') return bellScale * gauss(x, mu, baseSd * sqrtK);
+                    const v = safeEval(primary.fn, mu + (x - mu) / sqrtK);
+                    return Number.isFinite(v) ? v / sqrtK : bellScale * gauss(x, mu, baseSd * sqrtK);
+                  }
+                },
+                {
+                  label: `Scaled ${k}X (Var = ${k * k}σ²)`,
+                  fn: x => {
+                    if (s.params?.discrete || s.kind !== 'distribution') return bellScale * gauss(x, mu, baseSd * k);
+                    const v = safeEval(primary.fn, mu + (x - mu) / k);
+                    return Number.isFinite(v) ? v / k : bellScale * gauss(x, mu, baseSd * k);
+                  }
+                }
+              ];
+          return {
+            curves,
+            metrics: [
+              { label: `Var(${k}X) = ${k}²σ²`, base: fmtV(baseVar), perturbed: fmtV(baseVar * k * k) },
+              { label: `Var(ΣXᵢ) = ${k}σ²`, base: fmtV(baseVar), perturbed: fmtV(baseVar * k) },
+              { label: 'Variance ratio', base: '1.0×', perturbed: `${k}.0× wider for ${k}X` }
+            ]
+          };
+        }
+      };
+    }
+
     // 1. Discrete probability distributions (binomial, Poisson, geometric, discrete tables)
     if (s.kind === 'distribution' && s.params?.discrete) {
       const kLo = Math.ceil(xMin);
@@ -973,6 +1066,7 @@
     }
 
     // 2. Continuous probability densities (normal, continuous RV, sampling, hypothesis tests)
+
     if (s.kind === 'distribution' && !s.params?.discrete) {
       const samples = 60;
       const dx = xSpan / samples;
@@ -1740,6 +1834,45 @@
       },
       coincidenceHint: 'For 0 < r < 1 the geometric series genuinely converges to 1/(1 − r) > 0! Test a ratio r > 1 where terms grow instead of shrinking.',
       repairedTheorem: 'The sum-to-infinity formula S∞ = a/(1 − r) holds strictly for |r| < 1. For r ≥ 1, partial sums diverge to +∞ and substituting into 1/(1 − r) is invalid.'
+    },
+    {
+      id: 'ce-variance-scale',
+      sections: ['9709-6.2', '9709-5.4', '9709-5.5', '9231-4.1', '9231-4.5'],
+      groups: ['Statistics'],
+      title: 'Treating variance as a linear operator',
+      claim: '“For a random variable X with Var(X) = 1 and real constants a, b, Var(aX + b) = a·Var(X) + b.”',
+      premise: 'Choose real constants a and b that disprove Var(aX + b) = a·Var(X) + b when Var(X) = 1.',
+      fields: [
+        { id: 'a', label: 'Scale factor a', placeholder: 'e.g. 2' },
+        { id: 'b', label: 'Constant shift b', placeholder: 'e.g. 3' }
+      ],
+      validateDomain: () => null,
+      evaluate: ({ a, b }) => {
+        const lhs = a * a;
+        const rhs = a + b;
+        return { lhs, rhs, lhsLabel: 'True Var(aX + b) = a²·Var(X)', rhsLabel: 'Claimed a·Var(X) + b', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'When a² = a + b (for instance a = 1, b = 0 or a = 0, b = 0), the wrong formula happens to match numerically! Try a = 2, b = 3.',
+      repairedTheorem: 'Adding a constant b shifts every outcome equally without changing spread, while scaling by a multiplies squared deviations by a²: Var(aX + b) = a²·Var(X).'
+    },
+    {
+      id: 'ce-composition-commute',
+      sections: ['9709-1.2', '9709-2.1', '9709-3.1', '9231-1.2'],
+      groups: ['Pure'],
+      title: 'Assuming function composition commutes',
+      claim: '“For f(x) = 2x + 1 and g(x) = x² + 3, composition order does not matter: f(g(x)) = g(f(x)) for all real x.”',
+      premise: 'Choose a real input x where f(g(x)) ≠ g(f(x)), disproving commutativity of composition.',
+      fields: [
+        { id: 'x', label: 'Input x', placeholder: 'e.g. 2' }
+      ],
+      validateDomain: () => null,
+      evaluate: ({ x }) => {
+        const fg = 2 * (x * x + 3) + 1;
+        const gf = (2 * x + 1) * (2 * x + 1) + 3;
+        return { lhs: fg, rhs: gf, lhsLabel: 'f(g(x)) = 2(x² + 3) + 1', rhsLabel: 'g(f(x)) = (2x + 1)² + 3', holds: closeEnough(fg, gf, 1e-6) };
+      },
+      coincidenceHint: 'At that specific x-value the two parabolas happen to intersect! Try a simple integer like x = 2 (where f(g(2)) = 15 vs g(f(2)) = 28).',
+      repairedTheorem: 'Function composition applies transformations sequentially from inside out, so f(g(x)) = 2x² + 7 and g(f(x)) = 4x² + 4x + 4 are distinct functions in general.'
     }
   ];
 
@@ -3227,6 +3360,7 @@
           {
             id: 'c',
             label: 'Part (c)',
+            branchTag: 'Condition shift · eigenvalue link',
             prompt: 'Using your det(M) from Part (a) and tr(M) = a + d, evaluate the characteristic polynomial p(1) = 1² − tr(M)·1 + det(M).',
             unit: '',
             precision: 2,
@@ -3239,7 +3373,145 @@
       };
     }
 
-    // 6. Default Pure / Calculus / Quadratics: Stationary Point -> Peak Value -> Definite Area
+    // 6. Trigonometry & Wave Modelling (9709-1.4, 1.5, 2.3, 3.3, 9231-2.1): R-amplitude -> Peak -> Shifted-baseline Branch
+    if (/^9709-(?:1\.4|1\.5|2\.3|3\.3)$|^9231-2\.1$/.test(sec) || /trig|radian/i.test(problem?.topicId || '')) {
+      const pair = pick([[3, 4, 5], [6, 8, 10], [5, 12, 13]]);
+      const [a, b, R] = pair;
+      const baseC = pick([10, 12, 15]);
+      const peakVal = baseC + R;
+      const shiftedMin = (baseC + 2) - R / 2;
+      return {
+        id: 'syn-trig-wave',
+        title: 'Linked wave amplitude, peak & shifted-condition investigation',
+        context: `A sensor tide oscillates as y(x) = ${baseC} + ${a}cos(x) + ${b}sin(x) for 0 ≤ x ≤ 2π.`,
+        givens: [
+          `y(x) = ${baseC} + ${a}cos(x) + ${b}sin(x),  0 ≤ x ≤ 2π`,
+          `Harmonic form: ${a}cos(x) + ${b}sin(x) = R·cos(x − α) with R = √(a² + b²)`,
+          `Part (c) branch: baseline rises by +2 while wave amplitude is damped to R / 2`
+        ],
+        assumptions: 'Angle x is measured in radians across one complete cycle [0, 2π].',
+        visual: {
+          kind: 'synoptic-curve',
+          title: `Wave y(x) = ${baseC} + ${a}cos(x) + ${b}sin(x)`,
+          xLabel: 'x (rad)',
+          yLabel: 'y(x)',
+          xMin: 0,
+          xMax: 6.283,
+          yMin: Math.max(0, baseC - R - 2),
+          yMax: peakVal + 3,
+          fn: x => baseC + a * Math.cos(x) + b * Math.sin(x),
+          markerX: Math.atan2(b, a),
+          markerY: peakVal,
+          markerLabel: `Peak (${peakVal})`
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Rewrite ${a}cos(x) + ${b}sin(x) as R·cos(x − α) and find the exact resultant amplitude R = √(${a}² + ${b}²).`,
+            unit: '',
+            precision: 2,
+            exactValue: R,
+            hint: `Compute √(${a * a} + ${b * b}).`,
+            explanation: `R = √(${a}² + ${b}²) = √${a * a + b * b} = ${R}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Using your amplitude R from Part (a), find the maximum tide height y_max = ${baseC} + R.`,
+            unit: 'm',
+            precision: 2,
+            exactValue: peakVal,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? baseC + prev.a : NaN,
+            hint: `Since max cos(x − α) = 1, y_max = ${baseC} + R.`,
+            explanation: `y_max = ${baseC} + ${R} = ${peakVal} m.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · damped wave',
+            prompt: `Condition shift: suppose the mean level rises by +2 m to ${baseC + 2} m while a baffle halves the amplitude to R/2. Using your R from Part (a), find the new minimum height.`,
+            unit: 'm',
+            precision: 2,
+            exactValue: shiftedMin,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? (baseC + 2) - prev.a / 2 : NaN,
+            hint: `Minimum of a cosine wave occurs when cos(x − α) = −1: (${baseC + 2}) − R/2.`,
+            explanation: `New minimum = ${baseC + 2} − ${R}/2 = ${shiftedMin} m.`
+          }
+        ]
+      };
+    }
+
+    // 7. Series & Convergence (9709-1.6, 9231-1.1): Common Ratio -> Finite Sum -> Infinite Limit Branch
+    if (/^9709-1\.6$|^9231-1\.1$/.test(sec) || /geometric|arithmetic/i.test(problem?.topicId || '')) {
+      const u1 = pick([16, 20, 24, 32]);
+      const r = pick([0.5, 0.25]);
+      const u2 = u1 * r;
+      const s3 = u1 * (1 - r ** 3) / (1 - r);
+      const sInf = u1 / (1 - r);
+      return {
+        id: 'syn-series-growth',
+        title: 'Linked geometric sequence, finite sum & infinite-horizon investigation',
+        context: `A damped release delivers u₁ = ${u1} units in Stage 1 and u₂ = ${u2} units in Stage 2 in geometric progression.`,
+        givens: [
+          `u₁ = ${u1},  u₂ = ${u2} (geometric progression uₙ = u₁·r^{n−1})`,
+          `Finite partial sum: Sₙ = u₁(1 − rⁿ) / (1 − r)`,
+          `Part (c) branch: extend indefinitely (n → ∞) while |r| < 1`
+        ],
+        assumptions: 'The multiplicative ratio r remains constant across every stage with |r| < 1.',
+        visual: {
+          kind: 'synoptic-curve',
+          title: `Cumulative partial sums S(n) → S∞ = ${sInf}`,
+          xLabel: 'Stage n',
+          yLabel: 'Total S(n)',
+          xMin: 1,
+          xMax: 8,
+          yMin: 0,
+          yMax: sInf * 1.12,
+          fn: x => u1 * (1 - Math.pow(r, x)) / (1 - r),
+          markerX: 3,
+          markerY: s3,
+          markerLabel: `Part (b) S₃ = ${s3}`
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Find the common ratio r = u₂ / u₁.`,
+            unit: '',
+            precision: 3,
+            exactValue: r,
+            hint: `Divide ${u2} by ${u1}.`,
+            explanation: `r = ${u2} / ${u1} = ${r}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Using your ratio r from Part (a), compute the total delivered over the first 3 stages: S₃ = u₁(1 + r + r²).`,
+            unit: 'units',
+            precision: 2,
+            exactValue: s3,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && Math.abs(prev.a - 1) > 1e-6 ? u1 * (1 - prev.a ** 3) / (1 - prev.a) : NaN,
+            hint: `Evaluate ${u1}(1 + r + r²).`,
+            explanation: `S₃ = ${u1}(1 + ${r} + ${r * r}) = ${s3} units.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · infinite horizon',
+            prompt: `Condition shift: allow the process to run indefinitely (n → ∞). Verify |r| < 1 and use your r from Part (a) to find the exact limiting total S∞ = u₁ / (1 − r).`,
+            unit: 'units',
+            precision: 2,
+            exactValue: sInf,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && Math.abs(prev.a) < 1 ? u1 / (1 - prev.a) : NaN,
+            hint: `Because |r| < 1, rⁿ → 0 so S∞ = ${u1} / (1 − r).`,
+            explanation: `S∞ = ${u1} / (1 − ${r}) = ${sInf} units.`
+          }
+        ]
+      };
+    }
+
+    // 8. Default Pure / Calculus / Quadratics: Stationary Point -> Peak Value -> Definite Area
     const aCoeff = pick([1, 2]);
     const xStar = pick([2, 3, 4]);
     const bCoeff = 2 * aCoeff * xStar;
@@ -3299,7 +3571,8 @@
         {
           id: 'c',
           label: 'Part (c)',
-          prompt: 'Integrate f(x) from x = 0 to your x* from Part (a) to find the exact area ∫₀^{x*} f(x) dx.',
+          branchTag: 'Cross-topic branch · integration',
+          prompt: 'Cross-topic shift: integrate f(x) from x = 0 to your x* from Part (a) to find the exact accumulated area ∫₀^{x*} f(x) dx.',
           unit: '',
           precision: 2,
           exactValue: areaExact,
@@ -3747,6 +4020,251 @@
       };
     }
 
+    if (id === 'functions' || id === 'composition' || /^9709-1\.2$|^9231-1\.2$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Composite / inverse output',
+        linkingPrinciple: 'Function composition applies transformations strictly inside-out: g(f(x)) feeds the output of f into g, which generally differs from f(g(x)).',
+        domainGuard: 'Check that the inner function’s output lies inside the outer function’s permitted domain, and restrict domains to one-to-one before inverting.',
+        recommendedId: 'sequential',
+        strategyChoices: [
+          { id: 'sequential', label: 'Evaluate step-by-step from the inner function outward: compute u = f(x), then g(u)' },
+          { id: 'algebraic-form', label: 'Build the explicit composite formula g(f(x)) first, simplify, then substitute x' },
+          { id: 'add-trap', label: 'Evaluate f(x) and g(x) separately and add or multiply them together' }
+        ],
+        validStrategyIds: ['sequential', 'algebraic-form'],
+        methods: [
+          {
+            id: 'sequential',
+            name: 'Method A · Pipeline evaluation (inside-out)',
+            whenBest: 'Fastest and least error-prone for a single numerical input — lets you check intermediate domain bounds immediately.',
+            tradeOff: 'Must be repeated for each new input and does not expose the simplified global formula.',
+            steps: primarySteps
+          },
+          {
+            id: 'algebraic-form',
+            name: 'Method B · Explicit composite expression g(f(x))',
+            whenBest: 'Essential when inverting, differentiating, finding range restrictions, or comparing g(f(x)) with f(g(x)) globally.',
+            tradeOff: 'More algebraic expansion upfront; easy to drop brackets around substituted expressions.',
+            steps: [
+              { math: 'Replace every x inside the outer rule with the entire inner expression in brackets', explanation: 'Preserve grouping symbols so powers and coefficients apply to the whole inner output.' },
+              { math: 'Simplify the resulting composite rule and state its domain/range', explanation: 'Check whether any denominator or square root restricts valid inputs.' },
+              { math: 'Substitute the requested value or solve for the inverse x in terms of y', explanation: 'Cross-check by running one number through both stages sequentially.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'radians' || id === 'trigonometry' || id === 'trig' || /^9709-(?:1\.4|1\.5|2\.3|3\.3)$|^9231-2\.1$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Angle, arc/sector or wave value',
+        linkingPrinciple: 'Radian measure makes arc length s = rθ, sector area ½r²θ, and trig derivatives exact without conversion factors; identities rewrite multi-term waves into a single periodic function.',
+        domainGuard: 'Verify radian mode vs degrees and list EVERY solution inside the specified interval — the principal inverse value alone is rarely complete.',
+        recommendedId: 'identity',
+        strategyChoices: [
+          { id: 'identity', label: 'Rewrite into a single trig form (identity or R-formula) and solve across all valid quadrants' },
+          { id: 'symmetry', label: 'Anchor the principal angle first, then map every symmetric crossing using periodicity (2π or π)' },
+          { id: 'principal-trap', label: 'Take one inverse-trig value in degrees and stop without checking the full interval' }
+        ],
+        validStrategyIds: ['identity', 'symmetry'],
+        methods: [
+          {
+            id: 'identity',
+            name: 'Method A · Identity / harmonic rewriting',
+            whenBest: 'Turns coupled sin/cos equations into one solvable expression and exposes exact maxima/minima via R = √(a² + b²).',
+            tradeOff: 'Squaring or rewriting can introduce extra quadrant checks — verify every root in the original equation.',
+            steps: primarySteps
+          },
+          {
+            id: 'symmetry',
+            name: 'Method B · Unit-circle symmetry & periodicity scan',
+            whenBest: 'Guarantees no valid interval root is dropped and immediately reveals how many crossings exist in [0, 2π].',
+            tradeOff: 'Requires keeping careful track of phase shifts and stretched intervals (e.g. 2x ∈ [0, 4π]).',
+            steps: [
+              { math: 'Transform the target interval to match the inner angle expression (e.g. θ → 2θ − α)', explanation: 'Rescaling the interval first prevents missing upper-half solutions.' },
+              { math: 'Locate the acute reference angle and mark all matching quadrants on the unit circle', explanation: 'Use sin(π − α) = sin α, cos(2π − α) = cos α, tan(π + α) = tan α.' },
+              { math: 'Undo the linear shift to recover every angle inside the original domain', explanation: 'Check exact radian consistency against the live wave diagram.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'arithmetic' || id === 'geometric' || /^9709-1\.6$|^9231-1\.[13]$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Sequence term or sum',
+        linkingPrinciple: 'A sequence formula tracks an individual term uₙ while a series formula accumulates Sₙ = Σuₖ; infinite sums converge strictly when |r| < 1.',
+        domainGuard: 'Confirm whether n starts at 1 or 0, distinguish uₙ from Sₙ, and verify |r| < 1 before using S∞ = a/(1 − r).',
+        recommendedId: 'closed-form',
+        strategyChoices: [
+          { id: 'closed-form', label: 'Identify first term a and step (d or r), then apply the closed-form uₙ or Sₙ identity' },
+          { id: 'pairing', label: 'Use structural pairing / telescoping (Sₙ − rSₙ or reversing the sum) from first principles' },
+          { id: 'term-sum-trap', label: 'Substitute into the nth-term formula uₙ when the question asks for cumulative total Sₙ' }
+        ],
+        validStrategyIds: ['closed-form', 'pairing'],
+        methods: [
+          {
+            id: 'closed-form',
+            name: 'Method A · Closed-form progression formula',
+            whenBest: 'Fastest for large n, simultaneous equations for (a, d) or (a, r), and exact infinite limits.',
+            tradeOff: 'Easy to confuse n with n − 1 or drop the |r| < 1 convergence check.',
+            steps: primarySteps
+          },
+          {
+            id: 'pairing',
+            name: 'Method B · Shift-and-subtract / Gauss pairing',
+            whenBest: 'Re-derives the exact sum when a progression is shifted, truncated (e.g. k = 5 to 20), or telescoping.',
+            tradeOff: 'Takes two extra lines of algebra compared to quoting the standard formula directly.',
+            steps: [
+              { math: 'Write out the first two terms and final term to lock down the index count N = hi − lo + 1', explanation: 'Off-by-one errors vanish once endpoints are written explicitly.' },
+              { math: 'Apply Gauss pairing N·(first + last)/2 or shift-subtract (1 − r)S = first − r·last', explanation: 'Every interior term cancels cleanly.' },
+              { math: 'Verify the finite sum against n = 2 or check |r| < 1 before taking n → ∞', explanation: 'A tiny sanity check catches index and sign slips instantly.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'rates' || id === 'related-rates' || /^9709-(?:1\.7|2\.4|3\.4)$|^9231-2\.3$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Instantaneous rate / tangent',
+        linkingPrinciple: 'The chain rule connects coupled rates (dy/dt = (dy/dx)·(dx/dt)) without needing an explicit formula for x(t).',
+        domainGuard: 'Differentiate symbolically BEFORE substituting the snapshot numerical values — constants differentiate to zero!',
+        recommendedId: 'chain-rule',
+        strategyChoices: [
+          { id: 'chain-rule', label: 'Link the quantities geometrically, differentiate implicitly / by chain rule, then substitute the snapshot' },
+          { id: 'explicit-t', label: 'Express the target directly as a function of time t (or parameter u), then differentiate once' },
+          { id: 'early-sub-trap', label: 'Substitute the numerical snapshot value before differentiating' }
+        ],
+        validStrategyIds: ['chain-rule', 'explicit-t'],
+        methods: [
+          {
+            id: 'chain-rule',
+            name: 'Method A · Implicit / chain-rule rate link',
+            whenBest: 'Works even when x(t) is unknown and only its instantaneous rate dx/dt at one instant is given.',
+            tradeOff: 'Must keep track of every factor (e.g. dA/dr = 2πr) and check consistent units.',
+            steps: primarySteps
+          },
+          {
+            id: 'explicit-t',
+            name: 'Method B · Direct parametric expression in t',
+            whenBest: 'Cleanest when r(t) or x(t) has a simple linear formula — you differentiate one single-variable function.',
+            tradeOff: 'Cannot be used when only an instantaneous rate (not the full time trajectory) is known.',
+            steps: [
+              { math: 'Substitute the time-law x(t) directly into the target quantity y(x)', explanation: 'Produces an explicit single-variable function y(t).' },
+              { math: 'Differentiate y(t) with respect to t using power/chain rules', explanation: 'Tracks how fast y changes at every instant.' },
+              { math: 'Evaluate dy/dt at the target instant and verify sign & units', explanation: 'Matches the tangent slope on the live model trace.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'integration' || /^9709-(?:1\.8|2\.5|3\.5)$|^9231-2\.4$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Accumulated total / area',
+        linkingPrinciple: 'The Fundamental Theorem of Calculus evaluates exact accumulation ∫ₐᵇ f(x)dx = F(b) − F(a), while geometry / numerical strips verify signed vs unsigned area.',
+        domainGuard: 'Check whether f(x) changes sign inside [a, b] (split the integral for unsigned area!) and include +C for indefinite antiderivatives.',
+        recommendedId: 'antiderivative',
+        strategyChoices: [
+          { id: 'antiderivative', label: 'Find an exact antiderivative F(x) (by power rule, substitution, or parts) and evaluate F(b) − F(a)' },
+          { id: 'geometric-decomp', label: 'Decompose the region into exact geometric / symmetric pieces or bound it with strips' },
+          { id: 'diff-trap', label: 'Differentiate the rate function instead of integrating it' }
+        ],
+        validStrategyIds: ['antiderivative', 'geometric-decomp'],
+        methods: [
+          {
+            id: 'antiderivative',
+            name: 'Method A · Fundamental Theorem F(b) − F(a)',
+            whenBest: 'Gives exact analytical totals for any polynomial, trig, exponential, or rational integrand.',
+            tradeOff: 'Easy to drop the lower-limit subtraction F(a) (especially when F(0) ≠ 0, like cos 0 = 1 or e⁰ = 1).',
+            steps: primarySteps
+          },
+          {
+            id: 'geometric-decomp',
+            name: 'Method B · Geometric area & symmetry decomposition',
+            whenBest: 'Instant for linear ramps (trapezoids), odd/even symmetry cancellation, and quick upper/lower reasonableness bounds.',
+            tradeOff: 'Only gives exact answers for simple geometric shapes; curved functions still need an antiderivative.',
+            steps: [
+              { math: 'Sketch f(x) on [a, b] and mark any x-intercepts where f(x) changes sign', explanation: 'Separates positive and negative signed contributions.' },
+              { math: 'Compute trapezoid/rectangle area (or exploit even/odd symmetry)', explanation: 'For linear flow a + bt, exact area equals ½(f(a) + f(b))(b − a).' },
+              { math: 'Cross-check F(b) − F(a) against the geometric estimate', explanation: 'Catches missing factors of 1/(n+1) or sign flips immediately.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'exponential' || id === 'decay' || id === 'differential' || /^9709-(?:2\.2|3\.2|3\.8)$|^9231-2\.6$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Decay / equilibrium time or level',
+        linkingPrinciple: 'Exponential change has constant proportional rate (dy/dt = ky); logarithms invert exponentials cleanly into linear equations.',
+        domainGuard: 'Logarithm arguments must stay strictly positive (> 0), and initial conditions (t = 0) uniquely fix the integration constant.',
+        recommendedId: 'log-linearise',
+        strategyChoices: [
+          { id: 'log-linearise', label: 'Isolate the exponential (or separate variables), take natural logs ln(·), and solve linearly' },
+          { id: 'half-life', label: 'Express the target ratio in terms of characteristic time constants / equilibrium gaps' },
+          { id: 'linear-decay-trap', label: 'Assume the quantity drops by a constant fixed amount per second instead of a constant percentage' }
+        ],
+        validStrategyIds: ['log-linearise', 'half-life'],
+        methods: [
+          {
+            id: 'log-linearise',
+            name: 'Method A · Isolate exponential & take natural logs',
+            whenBest: 'Works for any target threshold, exact rate recovery, and separable differential equations.',
+            tradeOff: 'Taking ln of a sum directly (e.g. ln(A + B) ≠ ln A + ln B) is a classic fatal slip — isolate the exponential first.',
+            steps: primarySteps
+          },
+          {
+            id: 'half-life',
+            name: 'Method B · Ratio & equilibrium-gap scaling',
+            whenBest: 'Builds instant mental estimation (1 half-life → 50%, 2 half-lives → 25%, 3 → 12.5%) and checks whether a value approaches equilibrium L.',
+            tradeOff: 'Still uses logarithms for non-power-of-2 ratios, though it immediately bounds the exact answer.',
+            steps: [
+              { math: 'Measure distance from equilibrium: D(t) = |y(t) − L|', explanation: 'Shifts the model so the gap decays purely exponentially D(t) = D₀·e^{−kt}.' },
+              { math: 'Compute the remaining fraction D(t)/D₀ and compare with (½)ⁿ', explanation: 'Immediately brackets the time between integer multiples of half-life ln(2)/k.' },
+              { math: 'Solve −kt = ln(D(t)/D₀) for exact precision', explanation: 'Verify sign: for decay (fraction < 1), ln(fraction) < 0 so t > 0.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'iteration' || /^9709-(?:2\.6|3\.6)$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Convergent root α',
+        linkingPrinciple: 'A root of f(x) = 0 is a fixed point of x = g(x); iteration x_{n+1} = g(xₙ) converges locally iff |g′(α)| < 1.',
+        domainGuard: 'Always confirm a sign change f(α − ε)·f(α + ε) < 0 around the rounded root and preserve extra guard digits during iteration.',
+        recommendedId: 'fixed-point',
+        strategyChoices: [
+          { id: 'fixed-point', label: 'Iterate x_{n+1} = g(xₙ) from x₀, keeping guard digits until digits stabilise, then verify by sign change' },
+          { id: 'bracketing', label: 'Bisect an interval [a, b] where f(a) and f(b) have opposite signs to guarantee convergence' },
+          { id: 'early-round-trap', label: 'Round each iterate to 2 decimal places before feeding it into the next step' }
+        ],
+        validStrategyIds: ['fixed-point', 'bracketing'],
+        methods: [
+          {
+            id: 'fixed-point',
+            name: 'Method A · Fixed-point recurrence x_{n+1} = g(xₙ)',
+            whenBest: 'Converges rapidly whenever |g′(α)| is small, often gaining 1–2 correct digits per step.',
+            tradeOff: 'Diverges completely if the rearrangement has |g′(α)| > 1 — always inspect the cobweb/staircase gradient.',
+            steps: primarySteps
+          },
+          {
+            id: 'bracketing',
+            name: 'Method B · Sign-change bracketing (bisection check)',
+            whenBest: 'Guaranteed to verify accuracy to ±0.5×10⁻ᵈ for any continuous function and never diverges.',
+            tradeOff: 'Halves the error interval linearly (needs ~3.3 iterations per extra decimal digit).',
+            steps: [
+              { math: 'Evaluate f(α − 0.005) and f(α + 0.005) for a 2 d.p. candidate root α', explanation: 'Uses the Intermediate Value Theorem for continuous f.' },
+              { math: 'Verify the two values have strictly opposite signs', explanation: 'Proves a true root lies strictly inside [α − 0.005, α + 0.005].' },
+              { math: 'Conclude α is correct to the stated decimal places', explanation: 'Provides rigorous certification beyond merely observing two matching iterates.' }
+            ]
+          }
+        ]
+      };
+    }
+
     return {
       target: problem.answers?.map(a => a.label).join(' and ') || 'Target mathematical quantity',
       linkingPrinciple: 'Connect the given equation to the target quantity through an exact symbolic identity before substituting numbers.',
@@ -3884,6 +4402,146 @@
       };
     }
 
+    if (id === 'functions' || id === 'composition' || /^9709-1\.2$|^9231-1\.2$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-composition-order',
+        title: 'Condition shift: Reverse the transformation order (or remove the one-to-one restriction)',
+        changedCondition: 'Suppose the two functions are applied in the opposite order — f(g(x)) instead of g(f(x)) — using the exact same input x.',
+        prompt: 'Which steps from the original pipeline must be recomputed once the order of composition reverses?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The individual definitions of f and g remain unchanged, but every intermediate output and final composition value changes because composition does not commute in general.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: reversing order feeds a different intermediate output into the outer function.'
+            : 'Survives: identifying the given input and individual function rules remains the starting point.'
+        ]))
+      };
+    }
+
+    if (id === 'radians' || id === 'trigonometry' || id === 'trig' || /^9709-(?:1\.4|1\.5|2\.3|3\.3)$|^9231-2\.1$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-trig-units',
+        title: 'Condition shift: Angles supplied in degrees (or double the interval to 0 ≤ x ≤ 4π)',
+        changedCondition: 'Suppose the angle is supplied in degrees without converting to radians (or the search domain expands to two full cycles).',
+        prompt: 'Select every step whose numerical calculation breaks or becomes incomplete under this changed angle/domain condition.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The governing geometric or trigonometric equation stays valid, but degree values must first be multiplied by π/180 for s = rθ / ½r²θ / calculus, and expanded domains add periodic solutions +2π.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: substituting degrees directly or stopping after one cycle gives wrong magnitudes or misses valid solutions.'
+            : 'Survives: isolating the governing trig relationship or geometric setup still holds.'
+        ]))
+      };
+    }
+
+    if (id === 'geometric' || id === 'arithmetic' || /^9709-1\.6$|^9231-1\.[13]$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-series-divergence',
+        title: 'Condition shift: Common ratio moves to r = 1.2 (|r| ≥ 1)',
+        changedCondition: 'Suppose the multiplicative ratio changes to r = 1.2 so successive terms grow by 20% instead of shrinking.',
+        prompt: 'Which steps from the original reasoning break or must be recalculated once |r| ≥ 1?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The first term and finite recurrence still hold, but finite totals grow exponentially and any infinite sum S∞ = a/(1 − r) is strictly INVALID because rⁿ diverges to ∞.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: ratio-dependent sums change completely, and S∞ = a/(1 − r) is invalid whenever |r| ≥ 1.'
+            : 'Survives: identifying the initial term and progression structure still applies.'
+        ]))
+      };
+    }
+
+    if (id === 'integration' || /^9709-(?:1\.8|2\.5|3\.5)$|^9231-2\.4$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-signed-area',
+        title: 'Condition shift: The curve crosses below the x-axis inside [a, b]',
+        changedCondition: 'Suppose the integrand dips below zero on part of [a, b] and the question asks for total UNSIGNED geometric area.',
+        prompt: 'Select every step that breaks if you evaluate a single definite integral directly across a sign change.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'Your antiderivative F(x) survives intact! However, you must first solve f(x) = 0 to split [a, b] at the root and sum |∫| across each sub-interval so negative regions do not cancel positive ones.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: a single F(b) − F(a) computes signed net area, letting regions below the axis cancel positive area.'
+            : 'Survives: finding the antiderivative F(x) of f(x) is still exact on every sub-interval.'
+        ]))
+      };
+    }
+
+    if (id === 'exponential' || id === 'decay' || id === 'differential' || /^9709-(?:2\.2|3\.2|3\.8)$|^9231-2\.6$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-exp-boundary',
+        title: 'Condition shift: Target level crosses the asymptote (or initial value N₀ changes)',
+        changedCondition: 'Suppose the requested threshold sits beyond the horizontal asymptote (e.g. target ≤ 0 for N₀e^{−kt}), OR the initial value at t = 0 changes.',
+        prompt: 'Which steps from the original derivation break or must be re-solved under this shifted boundary condition?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The differential rate law and general exponential family survive, while the particular constant and logarithm step must be re-checked (and ln(≤ 0) proves no finite time reaches the asymptote).',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: the specific constant or logarithm evaluation changes — and taking ln of a non-positive number is undefined.'
+            : 'Survives: the governing exponential/rate relationship still describes the system.'
+        ]))
+      };
+    }
+
+    if (id === 'iteration' || /^9709-(?:2\.6|3\.6)$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-iteration-diverge',
+        title: 'Condition shift: Rearrangement has |g′(α)| > 1 near the root',
+        changedCondition: 'Suppose the equation f(x) = 0 is rearranged into a different fixed-point formula x = g(x) whose slope satisfies |g′(α)| > 1 near the root.',
+        prompt: 'Which steps in the iterative procedure break when |g′(α)| > 1?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The underlying root of f(x) = 0 is unchanged, but iterates now repel away from α instead of converging — invert or rearrange g(x) so |g′(α)| < 1 (or switch to sign-change bisection).',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: iterates diverge away from the root whenever |g′(α)| > 1, so convergence and rounding checks fail.'
+            : 'Survives: the original equation f(x) = 0 and starting root bracket remain valid.'
+        ]))
+      };
+    }
+
+    if (kind === 'vectors' || kind === 'complex' || /^9709-3\.[79]$|^9231-1\.[23456]$|^9231-2\.2$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-singular-parallel',
+        title: 'Condition shift: Direction vectors become parallel (or det M = 0)',
+        changedCondition: 'Suppose the two direction vectors become scalar multiples of each other (or a matrix determinant drops to det M = 0).',
+        prompt: 'Select every step in your original calculation that breaks once linear independence is lost.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'Writing the component equations still holds, but dividing by det M or solving for a unique intersection fails: lines are either parallel (no intersection) or identical (infinitely many), and M⁻¹ does not exist.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: unique inversion or intersection requires det ≠ 0 / non-parallel directions.'
+            : 'Survives: setting up the component or matrix representation remains exact.'
+        ]))
+      };
+    }
+
     const graph = buildDependencyGraph(problem);
     const rootIds = graph.nodes.filter(n => n.requires.length === 0).map(n => n.id);
     const downstreamIds = graph.nodes.filter(n => n.requires.length > 0).map(n => n.id);
@@ -3946,17 +4604,107 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Pillar I: Active ICAP Step Principle / Justification Check (Vision §3)
-  // Prevents passive number-matching in Arrange/Select/Complete by letting the
-  // learner actively identify WHY a key step holds mathematically.
+  // Pillar I: Active 4-Dimension ICAP Reasoning Check (Vision §3)
+  // Rotates across 4 authentic reasoning dimensions computed from the step DAG
+  // & model assumptions: Principle, Prerequisite Dependency, Downstream
+  // Consequence, and Validity Assumption — preventing passive symbol-matching.
   // ---------------------------------------------------------------------------
   function buildStepJustificationChallenge(problem, seed = 1) {
     if (!problem || !Array.isArray(problem.steps) || problem.steps.length < 2) return null;
     const steps = problem.steps;
+    const graph = buildDependencyGraph(problem);
+    const byId = new Map(graph.nodes.map(n => [n.id, n]));
+    const r = rng(hashSeed(seed) ^ 0x62c1);
+
+    const dims = ['principle'];
+    const depCandidates = graph.nodes.filter(n => n.requires.length > 0 && steps.length >= 3);
+    const consCandidates = graph.nodes.filter(n => n.dependents.length > 0 && steps.length >= 3);
+    if (depCandidates.length) dims.push('dependency');
+    if (consCandidates.length) dims.push('consequence');
+    if (problem.assumptions && String(problem.assumptions).trim().length > 18) dims.push('assumption');
+    const dimension = dims[hashSeed(seed + 7) % dims.length];
+
+    if (dimension === 'dependency') {
+      const target = depCandidates[Math.floor(r() * depCandidates.length)];
+      const reqId = target.requires[0];
+      const reqNode = byId.get(reqId);
+      const nonReqs = graph.nodes.filter(n => n.id !== target.id && !target.requires.includes(n.id));
+      if (reqNode && nonReqs.length >= 2) {
+        const distractors = shuffle(nonReqs, hashSeed(seed) ^ 0x41b7).slice(0, 2).map(n => ({
+          id: `wrong-${n.id}`,
+          label: `${n.math} (${n.explanation})`,
+          correct: false
+        }));
+        return {
+          dimension: 'dependency',
+          badge: 'DEPENDENCY CHECK · WHAT THIS STEP NEEDS',
+          stepId: target.id,
+          stepMath: target.math,
+          prompt: `Which earlier step MUST be established before “${target.math}” can validly be performed?`,
+          options: shuffle([
+            { id: 'correct', label: `${reqNode.math} (${reqNode.explanation})`, correct: true },
+            ...distractors
+          ], hashSeed(seed) ^ 0x88f1),
+          correctId: 'correct',
+          requiresIds: target.requires
+        };
+      }
+    }
+
+    if (dimension === 'consequence') {
+      const target = consCandidates[Math.floor(r() * consCandidates.length)];
+      const depId = target.dependents[0];
+      const depNode = byId.get(depId);
+      const nonDeps = graph.nodes.filter(n => n.id !== target.id && !target.dependents.includes(n.id));
+      if (depNode && nonDeps.length >= 2) {
+        const distractors = shuffle(nonDeps, hashSeed(seed) ^ 0x55a3).slice(0, 2).map(n => ({
+          id: `wrong-${n.id}`,
+          label: `${n.math}`,
+          correct: false
+        }));
+        return {
+          dimension: 'consequence',
+          badge: 'CONSEQUENCE CHECK · WHAT THIS STEP ENABLES',
+          stepId: target.id,
+          stepMath: target.math,
+          prompt: `Which downstream step directly depends on the result of “${target.math}”?`,
+          options: shuffle([
+            { id: 'correct', label: `${depNode.math}`, correct: true },
+            ...distractors
+          ], hashSeed(seed) ^ 0x88f1),
+          correctId: 'correct',
+          requiresIds: target.requires
+        };
+      }
+    }
+
+    if (dimension === 'assumption') {
+      const assumptionText = String(problem.assumptions).trim();
+      const target = steps[Math.floor(r() * steps.length)];
+      const wrongAssumptions = shuffle([
+        'All quantities vary linearly at a constant rate regardless of the stated equation.',
+        'Domain restrictions, units, and boundary conditions can be ignored once an equation is written.',
+        'Any single sample value automatically proves the relationship across all real numbers.'
+      ], hashSeed(seed) ^ 0x39e5).slice(0, 2).map((text, idx) => ({ id: `wrong-a${idx}`, label: text, correct: false }));
+      return {
+        dimension: 'assumption',
+        badge: 'ASSUMPTION CHECK · WHAT PERMITS THIS MODEL',
+        stepId: target.id,
+        stepMath: target.math,
+        prompt: 'Which model assumption makes this mathematical derivation valid here?',
+        options: shuffle([
+          { id: 'correct', label: assumptionText, correct: true },
+          ...wrongAssumptions
+        ], hashSeed(seed) ^ 0x88f1),
+        correctId: 'correct',
+        requiresIds: target.requires || []
+      };
+    }
+
+    // Default: Principle check
     const candidates = steps.filter(s => Array.isArray(s.requires) && s.requires.length > 0 && s.explanation);
     const pool = candidates.length ? candidates : steps.filter(s => s.explanation);
     if (!pool.length) return null;
-    const r = rng(hashSeed(seed) ^ 0x62c1);
     const target = pool[Math.floor(r() * pool.length)];
     const otherSteps = steps.filter(s => s.id !== target.id && s.explanation && s.explanation !== target.explanation);
     const distractors = [];
@@ -3977,6 +4725,8 @@
       ...distractors
     ], hashSeed(seed) ^ 0x88f1);
     return {
+      dimension: 'principle',
+      badge: 'PRINCIPLE CHECK · AVOID SYMBOL-MATCHING',
       stepId: target.id,
       stepMath: target.math,
       prompt: `Why is the step “${target.math}” mathematically justified here?`,
@@ -3987,15 +4737,25 @@
   }
 
   function verifyStepJustification(challenge, choiceId) {
-    if (!challenge || !choiceId) return { ok: false, message: 'Choose a mathematical justification first.' };
+    if (!challenge || !choiceId) return { ok: false, message: 'Choose a mathematical answer first.' };
     const ok = choiceId === challenge.correctId;
     const correctOpt = challenge.options.find(o => o.id === challenge.correctId);
-    return {
-      ok,
-      message: ok
-        ? `Spot on — that causal principle is what makes “${challenge.stepMath}” valid (not just matching repeated symbols).`
-        : `Not quite — that explains a different stage. Here, “${challenge.stepMath}” holds because: ${correctOpt?.label || ''}`
-    };
+    const dim = challenge.dimension || 'principle';
+    const winMsg = dim === 'dependency'
+      ? `Exact dependency trace — “${challenge.stepMath}” requires that prerequisite information before it can run.`
+      : dim === 'consequence'
+        ? `Exact forward trace — “${challenge.stepMath}” feeds directly into “${correctOpt?.label || ''}”.`
+        : dim === 'assumption'
+          ? 'Exact validity check — keeping the model’s assumptions explicit guards against applying a formula outside its domain.'
+          : `Spot on — that causal principle is what makes “${challenge.stepMath}” valid (not just matching repeated symbols).`;
+    const missMsg = dim === 'dependency'
+      ? `Not that link — before “${challenge.stepMath}”, you specifically need: ${correctOpt?.label || ''}`
+      : dim === 'consequence'
+        ? `Not that step — “${challenge.stepMath}” feeds directly into: ${correctOpt?.label || ''}`
+        : dim === 'assumption'
+          ? `Check the model conditions — this derivation relies on: ${correctOpt?.label || ''}`
+          : `Not quite — that explains a different stage. Here, “${challenge.stepMath}” holds because: ${correctOpt?.label || ''}`;
+    return { ok, message: ok ? winMsg : missMsg };
   }
 
   // ---------------------------------------------------------------------------

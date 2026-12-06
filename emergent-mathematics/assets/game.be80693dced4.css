@@ -465,6 +465,24 @@ dialog{max-width:650px;width:calc(100% - 32px);max-height:calc(100dvh - 48px);co
 .me-streaming-card{border-color:#647a4d;background:linear-gradient(155deg,#14281f 0%,#0f1f18 100%)}
 .me-streaming-card .eyebrow{color:var(--gold)}
 
-@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}.synth-constraint{flex-direction:column;gap:4px}.synth-constraint-vals{white-space:normal}.math-key-btn{flex:1 1 auto;text-align:center}.method-compare-grid{grid-template-columns:1fr}}
+/* Synoptic Part (c) Condition-Shift Branch Tag */
+.syn-branch-tag{display:inline-block;margin-left:8px;padding:2px 7px;border-radius:5px;border:1px solid #78653c;background:#262115;color:var(--gold);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.69rem;letter-spacing:.03em;text-transform:uppercase;vertical-align:middle}
+
+/* Mathematical Habits & Recorded Evidence Grid inside Topics & Progress */
+.habits-panel{margin:16px 0 20px;padding:15px 16px;background:#101f19;border:1px solid #3c5440;border-radius:11px;display:grid;gap:10px}
+.habits-panel h3{margin:0;font-family:var(--serif);font-size:1.18rem;font-weight:400;color:var(--lime)}
+.habits-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.habit-card{padding:11px 13px;background:#0d1914;border:1px solid #354a39;border-radius:9px;display:grid;gap:5px;align-content:start}
+.habit-card.habit-strong{border-color:#5b8461;background:#12241b}
+.habit-card.habit-emerging{border-color:#746945;background:#182118}
+.habit-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.habit-head strong{font-size:.88rem;font-weight:600;color:var(--ink)}
+.habit-status{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.7rem;color:var(--dim);white-space:nowrap}
+.habit-card.habit-strong .habit-status{color:var(--mint)}
+.habit-card.habit-emerging .habit-status{color:var(--gold)}
+.habit-detail{font-size:.8rem;color:var(--muted)}
+.habit-next{margin:0;font-size:.77rem;color:var(--dim);line-height:1.45}
+
+@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}.synth-constraint{flex-direction:column;gap:4px}.synth-constraint-vals{white-space:normal}.math-key-btn{flex:1 1 auto;text-align:center}.method-compare-grid{grid-template-columns:1fr}.habits-grid{grid-template-columns:1fr}}
 
 

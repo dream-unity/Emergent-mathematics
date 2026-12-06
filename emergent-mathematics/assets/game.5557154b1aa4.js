@@ -633,8 +633,9 @@
         else if(a.status === 'ecf'){ cls += ' part-ecf'; badge = '◐ Method mark (ECF)'; }
         else { cls += ' part-wrong'; badge = '✕ Check'; }
       }
+      const branchHtml = part.branchTag ? '<span class="syn-branch-tag">' + esc(part.branchTag) + '</span>' : '';
       const fbHtml = a ? '<p class="syn-part-feedback">' + mathHTML(a.message) + '</p>' : (current.settled ? '<p class="syn-part-feedback">' + mathHTML(part.explanation) + '</p>' : '');
-      return '<div class="' + cls + '"><div class="syn-part-head"><span class="syn-part-label">' + esc(part.label) + '</span><span class="syn-part-badge">' + esc(badge) + '</span></div><p class="syn-part-prompt">' + mathHTML(part.prompt) + '</p><div class="syn-input-row"><input type="text" autocomplete="off" spellcheck="false" data-syn-part="' + esc(part.id) + '" aria-label="' + esc(part.label) + ' answer" placeholder="Number or expression" value="' + esc(synopticInputs[part.id] || '') + '"' + (current.settled ? ' readonly' : '') + '>' + (part.unit ? '<span class="syn-unit">' + esc(part.unit) + '</span>' : '') + '</div>' + fbHtml + '</div>';
+      return '<div class="' + cls + '"><div class="syn-part-head"><span class="syn-part-label">' + esc(part.label) + branchHtml + '</span><span class="syn-part-badge">' + esc(badge) + '</span></div><p class="syn-part-prompt">' + mathHTML(part.prompt) + '</p><div class="syn-input-row"><input type="text" autocomplete="off" spellcheck="false" data-syn-part="' + esc(part.id) + '" aria-label="' + esc(part.label) + ' answer" placeholder="Number or expression" value="' + esc(synopticInputs[part.id] || '') + '"' + (current.settled ? ' readonly' : '') + '>' + (part.unit ? '<span class="syn-unit">' + esc(part.unit) + '</span>' : '') + '</div>' + fbHtml + '</div>';
     }).join('');
     const ins = $('syn-insight');
     if(current.settled){
@@ -994,9 +995,13 @@
     box.hidden = false;
     const ch = stepPrincipleChallenge;
     const res = stepPrinciplePick ? Engine.verifyStepJustification(ch, stepPrinciplePick) : null;
-    box.innerHTML = '<div class="principle-check-head"><span class="eyebrow">Causal check · avoid symbol-matching</span><span class="microcopy">Optional</span></div>'
-      + '<p class="principle-check-prompt">Why is <strong>' + mathHTML(ch.stepMath) + '</strong> mathematically justified here?</p>'
-      + '<div class="prediction-choices" role="radiogroup" aria-label="Choose why this mathematical step holds">'
+    const badgeText = ch.badge || 'Causal check · avoid symbol-matching';
+    const promptHtml = ch.dimension === 'assumption'
+      ? esc(ch.prompt)
+      : mathHTML(ch.prompt);
+    box.innerHTML = '<div class="principle-check-head"><span class="eyebrow">' + esc(badgeText) + '</span><span class="microcopy">Optional</span></div>'
+      + '<p class="principle-check-prompt">' + promptHtml + '</p>'
+      + '<div class="prediction-choices" role="radiogroup" aria-label="Active reasoning check">'
       + ch.options.map(opt => {
         const sel = stepPrinciplePick === opt.id;
         let cls = 'prediction-option';
@@ -1605,7 +1610,7 @@
       return;
     }
     const outcomes = { clean: 'First try · no hints', assisted: 'Solved with practice', reviewed: 'Solution reviewed', skipped: 'Skipped', written: 'Written work' };
-    $('notebook-list').innerHTML = items.map(e => '<article class="notebook-entry"><div class="notebook-entry-head"><div><h3>' + esc(e.title) + '</h3><div class="notebook-meta">' + esc(e.day) + ' · ' + esc(topic(e.topicId)?.label || e.topicId) + ' · ' + esc(SHORT[e.mode] || e.mode) + ' · ' + esc(outcomes[e.outcome] || e.outcome) + '</div></div></div><p class="notebook-question">' + esc(e.question) + '</p>' + (e.working ? '<div class="notebook-block"><strong>Your working:</strong>\n' + esc(e.working) + '</div>' : '') + (e.reflection ? '<div class="notebook-block reflection"><strong>What-if reflection:</strong> ' + esc(e.reflection) + '</div>' : '') + (e.insight ? '<div class="notebook-block"><strong>The connection:</strong> ' + esc(e.insight) + '</div>' : '') + '<div class="notebook-entry-actions"><button type="button" class="secondary-button" data-nb-practice="' + esc(e.topicId) + '" data-nb-section="' + esc(e.sectionId || topic(e.topicId)?.section || '') + '">Practise a fresh case</button><button type="button" class="text-button" data-nb-delete="' + esc(e.id) + '">Delete entry</button></div></article>').join('');
+    $('notebook-list').innerHTML = items.map(e => '<article class="notebook-entry"><div class="notebook-entry-head"><div><h3>' + esc(e.title) + '</h3><div class="notebook-meta">' + esc(e.day) + ' · ' + esc(topic(e.topicId)?.label || e.topicId) + ' · ' + esc(SHORT[e.mode] || e.mode) + ' · ' + esc(outcomes[e.outcome] || e.outcome) + '</div></div></div><p class="notebook-question">' + esc(e.question) + '</p>' + (e.working ? '<div class="notebook-block"><strong>Your working:</strong>\n' + esc(e.working) + '</div>' : '') + (e.reflection ? '<div class="notebook-block reflection"><strong>What-if reflection:</strong> ' + esc(e.reflection) + '</div>' : '') + (e.insight ? '<div class="notebook-block"><strong>The connection:</strong> ' + esc(e.insight) + '</div>' : '') + '<div class="notebook-entry-actions"><button type="button" class="secondary-button" data-nb-practice="' + esc(e.topicId) + '" data-nb-section="' + esc(e.sectionId || topic(e.topicId)?.section || '') + '">Practise a fresh case</button><button type="button" class="quiet-button" data-nb-blind="' + esc(e.topicId) + '" data-nb-section="' + esc(e.sectionId || topic(e.topicId)?.section || '') + '">Reconstruct blind (Mind’s Eye)</button><button type="button" class="text-button" data-nb-delete="' + esc(e.id) + '">Delete entry</button></div></article>').join('');
   }
   function exportNotebookMarkdown(){
     const md = Curriculum.formatNotebookMarkdown(state.notebook);
@@ -1841,6 +1846,11 @@
         }).join('');
       }
     }
+    const habitsGrid = $('habits-grid');
+    if(habitsGrid && Curriculum.summarizeHabitsProfile){
+      const habits = Curriculum.summarizeHabitsProfile(state.stats, state.diagnostics, state.notebook);
+      habitsGrid.innerHTML = habits.map(h => '<article class="habit-card habit-' + esc(h.status === 'Demonstrated' ? 'strong' : h.status === 'Emerging' ? 'emerging' : 'new') + '"><div class="habit-head"><strong>' + esc(h.label) + '</strong><span class="habit-status">' + esc(h.status) + '</span></div><div class="habit-detail">' + esc(h.detail) + '</div><p class="habit-next">' + esc(h.next) + '</p></article>').join('');
+    }
     const attempted=stats.reduce((a,s)=>a+s.attempted,0),independent=stats.reduce((a,s)=>a+s.cleanByMode.solve,0);
     const totalObjectives=sections.reduce((n,s)=>n+s.objectives.length,0),mapped=sections.reduce((n,s)=>n+Curriculum.coverage(Content,s).mapped,0);
     $('progress-overview').innerHTML='<div><strong>'+attempted+'</strong><span>'+esc(Curriculum.COURSES[catalogueCourse].name)+' scenarios explored</span></div><div><strong>'+independent+'</strong><span>Independent numerical successes, first try</span></div><div><strong>'+mapped+' / '+totalObjectives+'</strong><span>Mapped learning objectives with practice</span></div>';
@@ -1941,6 +1951,15 @@
     if(del){
       state.notebook=state.notebook.filter(x=>x.id!==del.dataset.nbDelete);
       updateNotebookBadge();renderNotebook();save();announce('Notebook entry removed.');return;
+    }
+    const blind=e.target.closest('[data-nb-blind]');
+    if(blind){
+      closeDialog($('notebook-dialog'));
+      state.settings.support='mindseye';
+      chooseSection(blind.dataset.nbSection||topic(blind.dataset.nbBlind)?.section,blind.dataset.nbBlind);
+      $('scenario-title').scrollIntoView({block:'start'});
+      announce('Fresh scenario opened veiled in Mind’s Eye for blind reconstruction.');
+      return;
     }
     const prac=e.target.closest('[data-nb-practice]');
     if(prac){
