@@ -335,6 +335,8 @@
       question:String(entry.question||'').slice(0,400),
       givens:Array.isArray(entry.givens)?entry.givens.filter(x=>typeof x==='string').slice(0,8).map(x=>x.slice(0,220)):[],
       working:String(entry.working||'').slice(0,4000),
+      derivationLines:Array.isArray(entry.derivationLines)?entry.derivationLines.filter(x=>typeof x==='string'&&x.trim()).slice(0,24).map(x=>x.trim().slice(0,220)):[],
+      strategyRecognised:typeof entry.strategyRecognised==='string'?entry.strategyRecognised.slice(0,180):'',
       reflection:String(entry.reflection||'').slice(0,1200),
       insight:String(entry.insight||'').slice(0,500),
       mode:['arrange','select','complete','critique','counterexample','synthesize','proof','synoptic','mindseye','solve'].includes(entry.mode)?entry.mode:'solve',
@@ -350,13 +352,35 @@
       `## ${e.title} (${e.day})`,
       e.sectionId?`- **Syllabus section:** ${e.sectionId}`:'',
       `- **Mode & outcome:** ${e.mode} · ${e.outcome}${e.methodReview?' · written work '+e.methodReview:''}`,
+      e.strategyRecognised?`- **Recognised derivation method:** ${e.strategyRecognised}`:'',
       e.question?`\n**Question:** ${e.question}`:'',
       e.givens.length?`\n**Model givens:**\n${e.givens.map(g=>'- '+g).join('\n')}`:'',
       e.working?`\n**My working:**\n\n${e.working}`:'',
+      Array.isArray(e.derivationLines)&&e.derivationLines.length?`\n**Verified algebraic lines:**\n${e.derivationLines.map((l,i)=>`${i+1}. \`${l}\``).join('\n')}`:'',
       e.reflection?`\n**What-if & personal takeaway:**\n\n${e.reflection}`:'',
       e.insight?`\n**Key connection:** ${e.insight}`:'',
       '\n---\n'
     ].filter(Boolean).join('\n')).join('\n');
+  }
+  function escHtml(text){
+    return String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  }
+  function formatNotebookPortfolioHTML(entries){
+    const today=calendarDay();
+    const list=Array.isArray(entries)?entries:[];
+    const independentCount=list.filter(e=>e.mode==='solve').length;
+    const reviewedCount=list.filter(e=>e.methodReview==='checked').length;
+    const cards=list.length?list.map((e,idx)=>{
+      const givensHtml=Array.isArray(e.givens)&&e.givens.length?'<div class="sec"><h4>Model &amp; givens</h4><ul>'+e.givens.map(g=>'<li>'+escHtml(g)+'</li>').join('')+'</ul></div>':'';
+      const workingHtml=e.working?'<div class="sec"><h4>Independent written reasoning</h4><pre class="work">'+escHtml(e.working)+'</pre></div>':'';
+      const linesHtml=Array.isArray(e.derivationLines)&&e.derivationLines.length?'<div class="sec"><h4>Verified algebraic derivation</h4><ol class="lines">'+e.derivationLines.map(l=>'<li><code>'+escHtml(l)+'</code></li>').join('')+'</ol></div>':'';
+      const stratHtml=e.strategyRecognised?'<p class="badge-note"><strong>Recognised method:</strong> '+escHtml(e.strategyRecognised)+'</p>':'';
+      const refHtml=e.reflection?'<div class="sec ref"><h4>What-if perturbation &amp; reflection</h4><p>'+escHtml(e.reflection)+'</p></div>':'';
+      const insHtml=e.insight?'<div class="sec ins"><h4>Mathematical connection</h4><p>'+escHtml(e.insight)+'</p></div>':'';
+      const reviewTag=e.methodReview==='checked'?'Self-reviewed against rubric':e.methodReview==='revisit'?'Flagged to revisit':'Awaiting written review';
+      return '<article class="entry"><header class="entry-head"><div><span class="num">#'+(idx+1)+'</span><h3>'+escHtml(e.title)+'</h3></div><div class="meta"><span>'+escHtml(e.day)+'</span><span>'+escHtml(e.sectionId||e.course)+'</span><span>Mode: '+escHtml(e.mode)+'</span><span>'+escHtml(reviewTag)+'</span></div></header><p class="question">'+escHtml(e.question)+'</p>'+stratHtml+givensHtml+workingHtml+linesHtml+refHtml+insHtml+'<footer class="tutor-box"><span>Tutor / self-assessment notes:</span><div class="tutor-line"></div></footer></article>';
+    }).join(''):'<p class="empty">No notebook entries saved yet. Save solved scenarios from Emergent Mathematics to assemble a dated written portfolio.</p>';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Emergent Mathematics — Written Work Portfolio ('+escHtml(today)+')</title><style>body{font-family:Georgia,"Times New Roman",serif;color:#122033;background:#f5f8fc;margin:0;padding:32px 24px;line-height:1.55}main{max-width:860px;margin:0 auto;background:#fff;border:1px solid #cfdced;border-radius:12px;padding:36px 40px;box-shadow:0 8px 28px rgba(11,20,36,.07)}header.doc-head{border-bottom:2px solid #1d4e89;padding-bottom:18px;margin-bottom:24px}.eyebrow{font-family:system-ui,sans-serif;text-transform:uppercase;letter-spacing:.12em;font-size:11px;color:#1d4e89;font-weight:700}h1{margin:6px 0 6px;font-size:28px;color:#0b1a30}.summary{display:flex;flex-wrap:wrap;gap:14px;font-family:system-ui,sans-serif;font-size:13px;color:#3d526e;margin-top:10px}.summary span{background:#edf4fc;border:1px solid #c9ddf2;border-radius:6px;padding:4px 10px}.entry{border:1px solid #d5e2f0;border-radius:10px;padding:20px 22px;margin:0 0 20px;page-break-inside:avoid}.entry-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;border-bottom:1px solid #e6eef7;padding-bottom:10px;margin-bottom:12px}.entry-head h3{margin:0;font-size:19px;color:#0f2544;display:inline}.num{font-family:system-ui,sans-serif;font-size:12px;font-weight:700;color:#1d4e89;margin-right:8px}.meta{display:flex;flex-wrap:wrap;gap:8px;font-family:system-ui,sans-serif;font-size:12px;color:#4a617d}.meta span{background:#f1f6fb;padding:2px 8px;border-radius:4px}.question{font-weight:600;margin:0 0 12px;color:#102542}.badge-note{background:#ebf4ff;border-left:3px solid #2563eb;padding:8px 12px;font-family:system-ui,sans-serif;font-size:13px;margin:0 0 12px}.sec{margin:10px 0}.sec h4{margin:0 0 5px;font-family:system-ui,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#39587d}.work{background:#f7fafe;border:1px solid #dce8f5;border-radius:6px;padding:10px 12px;white-space:pre-wrap;font-family:"SFMono-Regular",Consolas,monospace;font-size:13px;margin:0}.lines{margin:0;padding-left:20px}.lines li{margin:3px 0}.lines code{font-family:"SFMono-Regular",Consolas,monospace;font-size:13px;color:#10294a}.ref{background:#fffbf0;border:1px solid #eed9a8;border-radius:6px;padding:10px 12px}.ins{background:#f1f7fe;border:1px solid #cde0f5;border-radius:6px;padding:10px 12px}.tutor-box{margin-top:14px;padding-top:10px;border-top:1px dashed #c7d7ea;font-family:system-ui,sans-serif;font-size:12px;color:#5a708c}.tutor-line{height:24px;border-bottom:1px solid #d5e2f0}.note{font-family:system-ui,sans-serif;font-size:12px;color:#556b85;margin-top:24px}@media print{body{background:#fff;padding:0}main{box-shadow:none;border:0;padding:0}}</style></head><body><main><header class="doc-head"><div class="eyebrow">Emergent Mathematics · Dated Written Portfolio</div><h1>Independent Mathematical Working &amp; Reflections</h1><div class="summary"><span>Exported: '+escHtml(today)+'</span><span>Total entries: '+list.length+'</span><span>Independent solves: '+independentCount+'</span><span>Self-reviewed: '+reviewedCount+'</span></div></header>'+cards+'<p class="note">Honest evidence note: Automatic checks verify numerical answers and algebraic equivalences; full proofs, interpretations, and examination readiness require written review by the learner and tutor alongside unfamiliar past-paper questions.</p></main></body></html>';
   }
 
   function summarizeHabitsProfile(statsByTopic={},diagnostics=[],notebook=[]){
@@ -383,5 +407,5 @@
     ];
   }
 
-  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,DIAGNOSTIC_META,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeDiagnosticEntry,summarizeDiagnostics,buildConceptGraph,findFoundationBridge,safeNotebookEntry,formatNotebookMarkdown,summarizeHabitsProfile};
+  return {COURSES,COMPONENTS,ROUTES,EXPECTED_SECTIONS,REVIEW_INTERVALS,DIAGNOSTIC_META,route,sectionIds,sectionsFor,topicsFor,variantsFor,routeForSection,calendarDay,emptyEvidence,safeRecord,supportFor,trimRecords,nextVariant,objectiveEvidence,coverage,reviewStatusFor,dueReviewsFor,safeDiagnosticEntry,summarizeDiagnostics,buildConceptGraph,findFoundationBridge,safeNotebookEntry,formatNotebookMarkdown,formatNotebookPortfolioHTML,summarizeHabitsProfile};
 });

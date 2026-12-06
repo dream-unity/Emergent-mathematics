@@ -79,6 +79,8 @@
   let stepPrinciplePick = null;
   let progressView = 'list';
   let selectedConceptNode = null;
+  let transferAnchor = null;
+  let lastDerivationAudit = null;
 
   function load() {
     const blank = defaults();
@@ -306,7 +308,7 @@
     $('instrument-tabs').innerHTML = tabs.map(t => '<button type="button" role="tab" class="inst-tab' + (activeInstrument === t.id ? ' active' : '') + '" aria-selected="' + String(activeInstrument === t.id) + '" data-instrument="' + esc(t.id) + '">' + esc(t.label) + '</button>').join('');
     const activeMeta = list.find(i => i.id === activeInstrument) || null;
     $('instrument-controls').hidden = !activeMeta;
-    const isSketch = activeInstrument === 'sketch-deriv';
+    const isSketch = activeInstrument === 'sketch-deriv' || activeInstrument === 'sketch-inverse';
     const isMatrix = activeInstrument === 'matrix';
     $('instrument-slider-wrap').hidden = !activeMeta || isSketch;
     $('instrument-sketch-actions').hidden = !isSketch;
@@ -318,6 +320,7 @@
       $('instrument-slider').value = String(curParam);
       $('instrument-readout').textContent = st?.instrumentReadout?.summary || activeMeta.description;
       if(isSketch){
+        $('sketch-check-btn').textContent = activeInstrument === 'sketch-inverse' ? 'Check reflection' : 'Check sketch';
         $('sketch-check-btn').disabled = !(st && st.sketchCount >= 4);
       }
     }
@@ -325,10 +328,25 @@
   function checkDerivativeSketch(){
     if(!scene || !problem) return;
     const pts = scene.getSketchPoints ? scene.getSketchPoints() : [];
-    const result = Engine.gradeDerivativeSketch(pts, problem);
+    const result = activeInstrument === 'sketch-inverse' && Engine.gradeInverseSketch
+      ? Engine.gradeInverseSketch(pts, problem)
+      : Engine.gradeDerivativeSketch(pts, problem);
     if(result.enoughData) scene.revealSketch?.(result);
     $('instrument-readout').textContent = result.message;
     announce(result.message);
+  }
+  function openConceptPrimer(){
+    if(!problem || !Engine.buildConceptPrimer) return;
+    const primer = Engine.buildConceptPrimer(problem);
+    if(!primer) return;
+    $('primer-eyebrow').textContent = primer.eyebrow || 'Concept primer · on demand';
+    $('primer-title').textContent = primer.title;
+    $('primer-meaning').textContent = primer.meaning;
+    $('primer-notation').innerHTML = (primer.notation || []).map(item => '<li>' + esc(typeof item === 'string' ? item : (item.symbol + ': ' + item.meaning)) + '</li>').join('');
+    $('primer-assumptions').textContent = Array.isArray(primer.assumptions) ? primer.assumptions.join(' ') : (primer.assumptions || '');
+    $('primer-prototype').textContent = primer.prototype || '';
+    $('primer-trap').textContent = primer.trap || primer.commonTrap || '';
+    openDialog('primer-dialog');
   }
   function renderCritique(){
     if(!problem) return;
@@ -789,10 +807,13 @@
     if(!problem) return;
     const input = $('symbolic-input');
     const out = $('symbolic-result');
+    const strat = $('strategy-recognised');
     const audit = $('derivation-audit');
     const raw = (input?.value || '').trim();
     const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if(strat) strat.hidden = true;
     if(!lines.length){
+      lastDerivationAudit = null;
       out.hidden = false;
       out.className = 'symbolic-result warn';
       out.textContent = 'Enter one algebraic line or a multi-line derivation (one step per line) to verify it.';
@@ -802,6 +823,7 @@
     }
     if(lines.length === 1){
       const res = Engine.verifyWorkingLine(lines[0], problem);
+      lastDerivationAudit = { lines, strategyRecognised: null };
       out.hidden = false;
       out.className = 'symbolic-result ' + (res.ok ? 'ok' : 'warn');
       out.textContent = res.message;
@@ -811,9 +833,14 @@
       return;
     }
     const chain = Engine.verifyDerivationChain(lines, problem);
+    lastDerivationAudit = { lines, strategyRecognised: chain.strategyRecognised || null };
     out.hidden = false;
     out.className = 'symbolic-result ' + (chain.ok && !chain.hasWarnings ? 'ok' : 'warn');
     out.textContent = chain.summary;
+    if(strat && chain.strategyRecognised){
+      strat.hidden = false;
+      strat.innerHTML = '<strong>Alternative method recognised — ' + esc(chain.strategyRecognised.label) + ':</strong> ' + esc(chain.strategyRecognised.note);
+    }
     const glyph = { ok: '✓', warn: '⚠', error: '✕' };
     audit.hidden = false;
     audit.innerHTML = chain.steps.map(st => {
@@ -821,7 +848,7 @@
       return '<li class="audit-step ' + esc(st.status) + (cue ? ' step-focusable' : '') + '" data-audit-line="' + esc(st.line) + '"><div class="audit-step-head"><span class="audit-line-math">' + (st.index + 1) + '. ' + esc(st.line) + '</span><span class="audit-status">' + (glyph[st.status] || '·') + ' ' + esc(st.badge) + '</span></div><p>' + esc(st.message) + '</p></li>';
     }).join('');
     for(const st of chain.steps) if(st.errorCode) logDiagnostic(st.errorCode);
-    announce(chain.summary);
+    announce(chain.summary + (chain.strategyRecognised ? ' ' + chain.strategyRecognised.label + ' recognised.' : ''));
   }
   function renderScenario(play = true) {
     summaryVisible = false;
@@ -886,9 +913,21 @@
     $('synoptic-workspace').hidden = current.mode !== 'synoptic';
     $('mindseye-workspace').hidden = current.mode !== 'mindseye';
     $('independent-workspace').hidden = current.mode !== 'solve';
+    lastDerivationAudit = null;
+    const anchorBanner = $('transfer-anchor-banner');
+    if (anchorBanner) {
+      if (transferAnchor && current.mode === 'solve' && transferAnchor.topicId === current.topicId) {
+        anchorBanner.hidden = false;
+        $('transfer-anchor-text').textContent = transferAnchor.summary;
+      } else {
+        anchorBanner.hidden = true;
+        transferAnchor = null;
+      }
+    }
     $('symbolic-input').value = '';
     updateSymbolicPreview();
     $('symbolic-result').hidden = true;
+    if ($('strategy-recognised')) $('strategy-recognised').hidden = true;
     $('derivation-audit').hidden = true;
     $('derivation-audit').innerHTML = '';
     $('worked-solution').hidden = !current.settled;
@@ -931,8 +970,8 @@
     save();
   }
   function renderSceneLegend(withPerturbed){
-    const baseItems = (problem.scene.curves || []).map(c => '<span class="legend-item" style="--legend-color:' + ({mint:'#9cdec3',gold:'#e7bb74',blue:'#91c6ef'}[c.color] || '#9cdec3') + '">' + esc(c.label) + '</span>');
-    if (withPerturbed) baseItems.push('<span class="legend-item" style="--legend-color:#e7bb74">Perturbed model</span>');
+    const baseItems = (problem.scene.curves || []).map(c => '<span class="legend-item" style="--legend-color:' + ({mint:'#7ec8ff',gold:'#f0c078',blue:'#b8e1ff'}[c.color] || '#7ec8ff') + '">' + esc(c.label) + '</span>');
+    if (withPerturbed) baseItems.push('<span class="legend-item" style="--legend-color:#f0c078">Perturbed model</span>');
     $('scene-legend').innerHTML = baseItems.join('');
   }
   function allCards() {
@@ -1472,11 +1511,11 @@
       const label = node.math.length > maxChars ? node.math.slice(0, maxChars - 1) + '…' : node.math;
       return '<g class="' + cls + '" data-dag-node="' + esc(node.id) + '" role="button" tabindex="0" aria-label="Step ' + (node.index + 1) + ': ' + esc(node.math) + '"><rect x="' + p.x.toFixed(1) + '" y="' + p.y.toFixed(1) + '" width="' + nodeW + '" height="' + nodeH + '"/><text class="dag-badge" x="' + (p.x + 11).toFixed(1) + '" y="' + (p.y + 18).toFixed(1) + '">STEP ' + (node.index + 1) + '</text><text x="' + (p.x + 11).toFixed(1) + '" y="' + (p.y + 38).toFixed(1) + '">' + esc(label) + '</text></g>';
     }).join('');
-    $('dag-canvas').innerHTML = '<svg class="dag-svg" viewBox="0 0 ' + svgW + ' ' + svgH + '" role="img" aria-label="Dependency graph of mathematical steps"><defs><marker id="dag-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#6b8a6f"/></marker><marker id="dag-arrow-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#9cdec3"/></marker><marker id="dag-arrow-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#e7bb74"/></marker></defs>' + edgesSvg + nodesSvg + '</svg>';
+    $('dag-canvas').innerHTML = '<svg class="dag-svg" viewBox="0 0 ' + svgW + ' ' + svgH + '" role="img" aria-label="Dependency graph of mathematical steps"><defs><marker id="dag-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#5e7ea6"/></marker><marker id="dag-arrow-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#7ec8ff"/></marker><marker id="dag-arrow-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#f0c078"/></marker></defs>' + edgesSvg + nodesSvg + '</svg>';
     const detail = $('dag-detail');
     const chosen = selectedDagNode ? graph.nodes.find(n => n.id === selectedDagNode) : null;
     if (!chosen) {
-      detail.textContent = 'Select any step in the map to highlight its prerequisites (mint) and consequences (gold).';
+      detail.textContent = 'Select any step in the map to highlight its prerequisites (sky blue) and consequences (gold).';
     } else {
       const byId = new Map(graph.nodes.map(n => [n.id, n]));
       const reqText = chosen.requires.length ? chosen.requires.map(id => 'Step ' + (byId.get(id).index + 1)).join(', ') : 'None (independent starting step)';
@@ -1574,6 +1613,11 @@
   function saveToNotebook(){
     if (!problem || !current) return;
     const reflection = ($('variation-reflection')?.value || '').trim();
+    const rawSym = ($('symbolic-input')?.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const derivationLines = lastDerivationAudit?.lines?.length ? lastDerivationAudit.lines : rawSym;
+    const strategyRecognised = lastDerivationAudit?.strategyRecognised
+      ? lastDerivationAudit.strategyRecognised.label + ' — ' + lastDerivationAudit.strategyRecognised.note
+      : '';
     const id = 'nb-' + current.topicId + '-' + current.seed;
     const entry = Curriculum.safeNotebookEntry({
       id,
@@ -1584,6 +1628,8 @@
       question: problem.question,
       givens: problem.givens,
       working: current.notes || '',
+      derivationLines,
+      strategyRecognised,
       reflection,
       insight: problem.insight,
       mode: current.mode,
@@ -1602,15 +1648,16 @@
     const q = ($('notebook-search')?.value || '').trim().toLowerCase();
     const items = state.notebook.filter(e => {
       if (!q) return true;
-      return [e.title, e.question, e.working, e.reflection, e.insight, topic(e.topicId)?.label || ''].join(' ').toLowerCase().includes(q);
+      return [e.title, e.question, e.working, (e.derivationLines || []).join(' '), e.strategyRecognised || '', e.reflection, e.insight, topic(e.topicId)?.label || ''].join(' ').toLowerCase().includes(q);
     });
     $('export-notebook-md').disabled = !state.notebook.length;
+    if ($('export-portfolio-html')) $('export-portfolio-html').disabled = !state.notebook.length;
     if (!items.length) {
       $('notebook-list').innerHTML = '<p class="catalogue-empty">' + (state.notebook.length ? 'No notebook entries match that search.' : 'No entries saved yet. After solving or reviewing any scenario, click “Save to notebook” to preserve your working, what-if reflection, and key insight.') + '</p>';
       return;
     }
     const outcomes = { clean: 'First try · no hints', assisted: 'Solved with practice', reviewed: 'Solution reviewed', skipped: 'Skipped', written: 'Written work' };
-    $('notebook-list').innerHTML = items.map(e => '<article class="notebook-entry"><div class="notebook-entry-head"><div><h3>' + esc(e.title) + '</h3><div class="notebook-meta">' + esc(e.day) + ' · ' + esc(topic(e.topicId)?.label || e.topicId) + ' · ' + esc(SHORT[e.mode] || e.mode) + ' · ' + esc(outcomes[e.outcome] || e.outcome) + '</div></div></div><p class="notebook-question">' + esc(e.question) + '</p>' + (e.working ? '<div class="notebook-block"><strong>Your working:</strong>\n' + esc(e.working) + '</div>' : '') + (e.reflection ? '<div class="notebook-block reflection"><strong>What-if reflection:</strong> ' + esc(e.reflection) + '</div>' : '') + (e.insight ? '<div class="notebook-block"><strong>The connection:</strong> ' + esc(e.insight) + '</div>' : '') + '<div class="notebook-entry-actions"><button type="button" class="secondary-button" data-nb-practice="' + esc(e.topicId) + '" data-nb-section="' + esc(e.sectionId || topic(e.topicId)?.section || '') + '">Practise a fresh case</button><button type="button" class="quiet-button" data-nb-blind="' + esc(e.topicId) + '" data-nb-section="' + esc(e.sectionId || topic(e.topicId)?.section || '') + '">Reconstruct blind (Mind’s Eye)</button><button type="button" class="text-button" data-nb-delete="' + esc(e.id) + '">Delete entry</button></div></article>').join('');
+    $('notebook-list').innerHTML = items.map(e => '<article class="notebook-entry"><div class="notebook-entry-head"><div><h3>' + esc(e.title) + '</h3><div class="notebook-meta">' + esc(e.day) + ' · ' + esc(topic(e.topicId)?.label || e.topicId) + ' · ' + esc(SHORT[e.mode] || e.mode) + ' · ' + esc(outcomes[e.outcome] || e.outcome) + '</div></div></div><p class="notebook-question">' + esc(e.question) + '</p>' + (e.strategyRecognised ? '<div class="notebook-block"><strong>Recognised method:</strong> ' + esc(e.strategyRecognised) + '</div>' : '') + (e.working ? '<div class="notebook-block"><strong>Your working:</strong>\n' + esc(e.working) + '</div>' : '') + (Array.isArray(e.derivationLines) && e.derivationLines.length ? '<div class="notebook-block"><strong>Algebraic derivation:</strong>\n' + esc(e.derivationLines.join('\n')) + '</div>' : '') + (e.reflection ? '<div class="notebook-block reflection"><strong>What-if reflection:</strong> ' + esc(e.reflection) + '</div>' : '') + (e.insight ? '<div class="notebook-block"><strong>The connection:</strong> ' + esc(e.insight) + '</div>' : '') + '<div class="notebook-entry-actions"><button type="button" class="secondary-button" data-nb-practice="' + esc(e.topicId) + '" data-nb-section="' + esc(e.sectionId || topic(e.topicId)?.section || '') + '">Practise a fresh case</button><button type="button" class="quiet-button" data-nb-blind="' + esc(e.topicId) + '" data-nb-section="' + esc(e.sectionId || topic(e.topicId)?.section || '') + '">Reconstruct blind (Mind’s Eye)</button><button type="button" class="text-button" data-nb-delete="' + esc(e.id) + '">Delete entry</button></div></article>').join('');
   }
   function exportNotebookMarkdown(){
     const md = Curriculum.formatNotebookMarkdown(state.notebook);
@@ -1622,6 +1669,17 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     announce('Your Markdown notebook portfolio is ready.');
+  }
+  function exportNotebookPortfolioHTML(){
+    const html = Curriculum.formatNotebookPortfolioHTML(state.notebook);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'emergent-mathematics-written-portfolio-' + new Date().toISOString().slice(0, 10) + '.html';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    announce('Your printable HTML written-work portfolio is ready.');
   }
   function renderMethodReview(){
     const box=$('method-review');box.hidden=current.mode!=='solve'&&!(problem.rubric?.length);
@@ -1718,7 +1776,7 @@
       $('instrument-param-value').textContent = frame.instrumentReadout.paramText || '';
       $('instrument-readout').textContent = frame.instrumentReadout.summary || '';
     }
-    if(activeInstrument === 'sketch-deriv'){
+    if(activeInstrument === 'sketch-deriv' || activeInstrument === 'sketch-inverse'){
       $('sketch-check-btn').disabled = !(frame.sketchCount >= 4);
     }
     if(activeInstrument === 'matrix' && $('matrix-reset-btn')){
@@ -1943,9 +2001,11 @@
   $('replay').addEventListener('click',()=>{scene?.seek(0);scene?.setPlaying(true);});
   $('timeline').addEventListener('input',e=>{scene?.setPlaying(false);scene?.seek(Number(e.target.value)/1000);queueSave();});
   $('help-open').addEventListener('click',()=>openDialog('help-dialog'));
+  if($('primer-open')) $('primer-open').addEventListener('click',openConceptPrimer);
   $('notebook-open').addEventListener('click',()=>{renderNotebook();openDialog('notebook-dialog');});
   $('notebook-search').addEventListener('input',renderNotebook);
   $('export-notebook-md').addEventListener('click',exportNotebookMarkdown);
+  if($('export-portfolio-html')) $('export-portfolio-html').addEventListener('click',exportNotebookPortfolioHTML);
   $('notebook-list').addEventListener('click',e=>{
     const del=e.target.closest('[data-nb-delete]');
     if(del){
@@ -2006,7 +2066,7 @@
   $('sketch-clear-btn').addEventListener('click',()=>{
     scene?.clearSketch?.();
     renderInstrumentBar();
-    announce('Derivative sketch cleared.');
+    announce(activeInstrument === 'sketch-inverse' ? 'Inverse reflection sketch cleared.' : 'Derivative sketch cleared.');
   });
   $('matrix-reset-btn').addEventListener('click',()=>{
     scene?.resetMatrixBasis?.();
@@ -2208,6 +2268,18 @@
     }
     announce('Graph centred on the steepest tabular interval.');
   });
+  if($('bridge-sketch-btn')) $('bridge-sketch-btn').addEventListener('click',()=>{
+    if(!scene || !problem) return;
+    const list = window.EMScene.availableInstruments ? window.EMScene.availableInstruments(problem) : [];
+    const target = list.some(i => i.id === 'sketch-inverse') ? 'sketch-inverse' : list.some(i => i.id === 'sketch-deriv') ? 'sketch-deriv' : null;
+    if(!target) return;
+    activeInstrument = target;
+    renderInstrumentBar();
+    scene.setPlaying(false);
+    scene.setInstrument({ mode: target, param: 0.5 });
+    $('scene').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    announce(target === 'sketch-inverse' ? 'Sketch f⁻¹(x) across y = x directly on the graph.' : 'Sketch f′(x) directly on the graph.');
+  });
   $('tab-prog-list').addEventListener('click',()=>setProgressView('list'));
   $('tab-prog-map').addEventListener('click',()=>setProgressView('map'));
   $('concept-map-canvas').addEventListener('click',e=>{
@@ -2263,6 +2335,19 @@
   $('save-notebook-btn').addEventListener('click',saveToNotebook);
   $('transfer-solve-btn').addEventListener('click',()=>{
     if(!current)return;
+    const reflection = ($('variation-reflection')?.value || '').trim();
+    const explainText = activeVariation && typeof activeVariation.explain === 'function' && variationState.value !== null
+      ? activeVariation.explain(variationState.value)
+      : '';
+    const paramSummary = activeVariation?.parameter && variationState.value !== null
+      ? activeVariation.title + ' (' + activeVariation.parameter.label + ' = ' + formatParamValue(variationState.value, activeVariation.parameter.unit) + ')'
+      : (activeVariation?.title || problem?.title || 'Variation lab');
+    const summaryText = reflection
+      ? 'Your note from ' + paramSummary + ': “' + reflection + '” — now solve this fresh related scenario independently.'
+      : explainText
+        ? paramSummary + ': ' + explainText + ' — now apply this relationship to a fresh case without cards.'
+        : 'Now apply what you observed in ' + paramSummary + ' to solve a fresh related case independently.';
+    transferAnchor = { topicId: current.topicId, summary: summaryText };
     state.settings.section=current.sectionId||topic(current.topicId)?.section||state.settings.section;
     state.settings.topic=current.topicId;
     state.settings.support='solve';
@@ -2270,7 +2355,7 @@
     state.settings.mixedReview=false;
     setupSelectors();createScenario();renderScenario();
     $('scenario-title').scrollIntoView({block:'start'});
-    announce('Fresh related problem ready in independent mode. Apply what you noticed.');
+    announce('Fresh related problem ready in independent mode with your variation takeaway carried forward.');
   });
   $('settings-open').addEventListener('click',()=>openDialog('settings-dialog'));
   $('course-settings').addEventListener('click',()=>openDialog('settings-dialog'));

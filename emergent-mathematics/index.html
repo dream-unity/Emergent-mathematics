@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101b19">
+  <meta name="theme-color" content="#0b1424">
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="Observe a mathematical world in motion. Arrange its reasoning, understand its relationships, and learn to solve it independently.">
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.be80693dced4.css">
+  <link rel="stylesheet" href="assets/game.fd19705fea07.css">
   <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
   <script defer src="assets/content.95f6487dbae8.js"></script>
   <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
   <script defer src="assets/content-applied.abe4be316036.js"></script>
   <script defer src="assets/content-further.ca16392bd443.js"></script>
-  <script defer src="assets/curriculum.15f33146109c.js"></script>
-  <script defer src="assets/engine.12bfb1ea7f2b.js"></script>
-  <script defer src="assets/scenes.7ad2f5dcca26.js"></script>
-  <script defer src="assets/game.5557154b1aa4.js"></script>
+  <script defer src="assets/curriculum.28b092aefae9.js"></script>
+  <script defer src="assets/engine.e745340ccb2e.js"></script>
+  <script defer src="assets/scenes.fc74949bea45.js"></script>
+  <script defer src="assets/game.0b135459c83b.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -59,7 +59,7 @@
           <h2 id="scenario-title">A world of mathematics in motion.</h2>
           <p class="scenario-story" id="scenario-story">Watch what changes. Then build the reasoning that explains it.</p>
           <section class="model-box" aria-labelledby="model-heading">
-            <div class="model-head"><h3 id="model-heading">The model</h3><button type="button" class="text-button model-reveal-toggle" id="toggle-equations-btn" aria-pressed="false">Hide equations · observe first</button></div>
+            <div class="model-head"><h3 id="model-heading">The model</h3><div class="model-head-actions"><button type="button" class="text-button primer-trigger" id="primer-open">Concept primer</button><button type="button" class="text-button model-reveal-toggle" id="toggle-equations-btn" aria-pressed="false">Hide equations · observe first</button></div></div>
             <p id="model-blind-note" class="model-blind-note" hidden>Equations hidden for visual discovery. Scrub the motion or open a visual instrument below, then reveal the model equations when you are ready.</p>
             <ul id="givens"></ul><details class="assumptions-details" id="assumptions-details"><summary>Model assumptions</summary><p id="assumptions" class="model-assumptions"></p></details>
             <details class="normal-reference" id="normal-reference" hidden><summary>Standard normal reference</summary><p>For Z with mean 0 and variance 1, Φ(z) = P(Z ≤ z). Enter your own standardised value or left-tail probability.</p><form id="normal-reference-form"><label><span>Look up</span><select id="normal-reference-mode"><option value="cdf">Left-tail probability Φ(z)</option><option value="upper">Right-tail probability 1 − Φ(z)</option><option value="inverse">z from a left-tail probability</option></select></label><label><span id="normal-reference-label">Standardised value z</span><input id="normal-reference-input" type="text" autocomplete="off" spellcheck="false" placeholder="Enter a value or expression"></label><button type="submit" class="secondary-button">Look up value</button><output id="normal-reference-output" aria-live="polite"></output></form></details>
@@ -203,6 +203,10 @@
           </section>
 
           <form id="independent-workspace" class="independent-workspace" hidden novalidate>
+            <div id="transfer-anchor-banner" class="transfer-anchor-banner" hidden>
+              <span class="eyebrow">Carried forward from your variation test</span>
+              <p id="transfer-anchor-text"></p>
+            </div>
             <div class="plan-prompt" id="plan-prompt" aria-label="Strategic method planning before calculating">
               <span class="eyebrow">Plan your strategy before calculating</span>
               <div id="strategy-picker" class="strategy-picker"></div>
@@ -229,6 +233,7 @@
               </div>
               <div id="symbolic-preview" class="symbolic-preview" aria-live="off" hidden></div>
               <p id="symbolic-result" class="symbolic-result" role="status" hidden></p>
+              <p id="strategy-recognised" class="strategy-recognised" role="status" hidden></p>
               <ol id="derivation-audit" class="derivation-audit" hidden></ol>
             </div>
             <div id="answer-fields" class="answer-fields"></div>
@@ -264,6 +269,7 @@
               <div id="bridge-verdict" class="prediction-verdict" role="status" hidden></div>
               <div class="bridge-actions">
                 <button type="button" class="secondary-button compact-btn" id="bridge-focus-btn">Inspect steepest interval on graph</button>
+                <button type="button" class="quiet-button compact" id="bridge-sketch-btn">Sketch slope / reflection on graph</button>
               </div>
             </div>
             <div id="solution-methods-panel" class="methods-panel" hidden>
@@ -362,7 +368,7 @@
     <p class="dialog-intro">Dated working notes, what-if reflections, and key connections you saved from your practice on this device. Export them anytime as a Markdown study portfolio.</p>
     <div class="catalogue-controls">
       <label class="select-field"><span>Search your notes</span><input id="notebook-search" type="search" placeholder="Search by topic, equation, or insight" autocomplete="off"></label>
-      <div class="notebook-export-wrap"><button type="button" class="secondary-button" id="export-notebook-md">Download Markdown portfolio</button></div>
+      <div class="notebook-export-wrap"><button type="button" class="secondary-button" id="export-notebook-md">Download Markdown</button><button type="button" class="secondary-button" id="export-portfolio-html">Export written portfolio (HTML)</button></div>
     </div>
     <div id="notebook-list" class="notebook-list"></div>
     <button type="button" class="primary-button dialog-done" data-close>Return to practice</button>
@@ -403,6 +409,31 @@
     <div class="topic-catalogue" id="topic-catalogue"></div>
     <details class="syllabus-note"><summary>Coverage, prerequisites and what progress means</summary><p>The course map includes Pure Mathematics, Mechanics, Statistics 1 and 2, the AS-only Pure Mathematics 2 component, and all four Further Mathematics components. Each objective links to practice types. Open a subject to inspect those links and your evidence of practice.</p><p>“Practice available” describes the question collection. “Independent answer checked” means a numerical answer was correct without cards or hints. “Repeated independent checks” additionally requires varied questions across separate days and a successful mixed-review check. Written methods and proofs remain self-reviewed, even when their numerical checks are correct.</p><p>These are original learning exercises, not official examination questions. Include unfamiliar written work and complete past papers in your preparation. No game score establishes an examination grade.</p><a href="https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Mathematics 9709 syllabus, 2026–2027</a><br><a href="https://www.cambridgeinternational.org/Images/697357-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Further Mathematics 9231 syllabus, 2026–2027</a></details>
     <div class="progress-actions"><button type="button" class="secondary-button" id="export-progress">Download my progress</button><button type="button" class="secondary-button" id="export-curriculum">Download syllabus checklist</button><button type="button" class="text-button" id="reset-progress">Reset saved progress</button></div>
+  </dialog>
+
+  <dialog id="primer-dialog" class="wide-dialog" aria-labelledby="primer-title">
+    <div class="dialog-top"><span class="eyebrow" id="primer-eyebrow">Concept primer · on demand</span><button type="button" class="close-button" data-close aria-label="Close concept primer">×</button></div>
+    <h2 id="primer-title">Concept primer</h2>
+    <p class="dialog-intro" id="primer-meaning"></p>
+    <div class="primer-grid">
+      <section class="primer-card">
+        <h3>Key notation</h3>
+        <ul id="primer-notation"></ul>
+      </section>
+      <section class="primer-card">
+        <h3>Domain &amp; conditions</h3>
+        <p id="primer-assumptions"></p>
+      </section>
+    </div>
+    <section class="primer-proto">
+      <span class="eyebrow">Minimal worked prototype</span>
+      <p id="primer-prototype"></p>
+    </section>
+    <section class="primer-trap">
+      <strong>Common trap to avoid</strong>
+      <p id="primer-trap"></p>
+    </section>
+    <button type="button" class="primary-button dialog-done" data-close>Return to scenario</button>
   </dialog>
 
   <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Reset your practice record?</h2><p>This clears only Emergent Mathematics progress on this device. Download it first if you want to keep a copy.</p><div class="primary-actions"><button type="button" class="secondary-button" data-close>Keep progress</button><button type="button" class="primary-button" id="confirm-reset">Reset progress</button></div></dialog>

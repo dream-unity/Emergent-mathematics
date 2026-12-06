@@ -7,8 +7,8 @@
   'use strict';
 
   const COLORS = {
-    bg: '#101c1a', panel: '#152522', grid: '#29413a', dim: '#789b8d',
-    muted: '#a8bfb3', white: '#edf4e9', mint: '#9cdec3', gold: '#e7bb74', blue: '#91c6ef'
+    bg: '#0a1424', panel: '#101f36', grid: '#233b5e', dim: '#7596bc',
+    muted: '#a4bdd9', white: '#edf4fc', mint: '#7ec8ff', gold: '#e7bb74', blue: '#b8e1ff'
   };
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
   const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
@@ -42,10 +42,14 @@
 
   const INSTRUMENT_META = {
     'sketch-deriv': { id: 'sketch-deriv', label: 'Sketch f′(x)', paramLabel: 'Direct canvas sketch', description: 'Drag directly across the graph to sketch the gradient curve f′(x) above/below the zero line, then check your intuition.' },
+    'sketch-inverse': { id: 'sketch-inverse', label: 'Sketch f⁻¹(x)', paramLabel: 'Direct reflection sketch', description: 'Drag directly across the graph to sketch the inverse reflection f⁻¹(x) across the dashed diagonal y = x, then check your intuition.' },
     secant: { id: 'secant', label: 'Secant → Tangent', paramLabel: 'Step width Δx', description: 'Shrink the chord width Δx (slider or drag gold handle on graph) and watch the secant settle onto the tangent.' },
     riemann: { id: 'riemann', label: 'Area strips', paramLabel: 'Subintervals N', description: 'Refine trapezium strips under the curve to see accumulated signed area converge.' },
     slopefield: { id: 'slopefield', label: 'Slope field', paramLabel: 'Field density', description: 'Inspect the local tangent direction field that guides the trajectory.' },
-    matrix: { id: 'matrix', label: 'Matrix grid', paramLabel: 'Transform blend t', description: 'Drag the e₁ (mint) or e₂ (gold) arrowheads directly on the grid — or slide t — to feel determinant area scaling and orientation.' },
+    polar: { id: 'polar', label: 'Polar sweep', paramLabel: 'Sweep angle θ', description: 'Sweep angle θ around the pole to watch r(θ) trace out polar symmetry and accumulate sector area ½∫r² dθ.' },
+    clt: { id: 'clt', label: 'Sample means (CLT)', paramLabel: 'Sample size n', description: 'Increase sample size n and watch a skewed population compress into a tight Normal distribution X̄ ~ N(μ, σ²/n) with SE = σ/√n.' },
+    projectile: { id: 'projectile', label: 'Trajectory lab', paramLabel: 'Launch angle θ', description: 'Vary launch angle θ to compare apex height H, flight time T, velocity components (vₓ, vᵧ), and complementary-angle range symmetry.' },
+    matrix: { id: 'matrix', label: 'Matrix grid', paramLabel: 'Transform blend t', description: 'Drag the e₁ (sky) or e₂ (gold) arrowheads directly on the grid — or slide t — to feel determinant area scaling and orientation.' },
     space3d: { id: 'space3d', label: '3D space', paramLabel: 'Vector elevation', description: 'Drag directly across the 3D coordinate frame (or use arrow keys) to orbit yaw & pitch and inspect cross-product orthogonality a × b.' },
     argand: { id: 'argand', label: 'Argand locus', paramLabel: 'Locus type', description: 'Drag z = a + bi directly on the Argand plane to see |z|, arg(z), z², and live locus membership update.' },
     threshold: { id: 'threshold', label: 'Threshold split', paramLabel: 'Cutoff c', description: 'Drag directly across the distribution or slide c to partition lower and upper probability.' }
@@ -60,21 +64,23 @@
     const push = id => {
       if (INSTRUMENT_META[id] && !list.some(item => item.id === id)) list.push(INSTRUMENT_META[id]);
     };
-    if (s.kind === 'distribution') {
+    if (s.kind === 'distribution' || /9709-[56]\.|9231-4\.|sampling|hypothesis|normal|poisson|binomial/.test(textBlob)) {
       push('threshold');
-      if (!p.discrete) {
+      push('clt');
+      if (!p.discrete && s.curves && s.curves.length) {
         push('riemann');
         push('sketch-deriv');
       }
       return list;
     }
-    if (s.kind === 'complex' || /complex|argand|locus|loci|polar|de moivre|9709-3\.9|9231-2\.2/.test(textBlob)) {
+    if (s.kind === 'complex' || /complex|argand|locus|loci|polar|de moivre|9709-3\.9|9231-1\.4|9231-2\.5/.test(textBlob)) {
       push('argand');
+      push('polar');
       push('matrix');
       if (s.curves && s.curves.length) push('sketch-deriv');
       return list;
     }
-    if (s.kind === 'vectors' || /matrix|matrices|eigen|vector|transform|determinant|plane|skew|9709-3\.7|9231-1\.[234]/.test(textBlob)) {
+    if (s.kind === 'vectors' || /matrix|matrices|eigen|vector|transform|determinant|plane|skew|9709-3\.7|9231-1\.[2356]|9231-2\.2/.test(textBlob)) {
       push('space3d');
       push('matrix');
       if (s.curves && s.curves.length) {
@@ -83,7 +89,8 @@
       }
       return list;
     }
-    if (s.kind === 'force' || /force|equilibrium|friction|tension|9709-4\.|9231-3\./.test(textBlob)) {
+    if (s.kind === 'force' || /force|equilibrium|friction|tension|projectile|kinematic|momentum|energy|9709-4\.|9231-3\./.test(textBlob)) {
+      push('projectile');
       push('sketch-deriv');
       push('secant');
       push('space3d');
@@ -92,6 +99,7 @@
     }
     if (s.kind === 'decay' || s.kind === 'flow' || /differential|exponential|logarithm|cooling|growth|rate/.test(textBlob)) {
       push('sketch-deriv');
+      push('sketch-inverse');
       push('slopefield');
       push('secant');
       push('riemann');
@@ -99,10 +107,11 @@
     }
     if (s.curves && s.curves.length) {
       push('sketch-deriv');
+      if (/function|inverse|quadrat|9709-1\.[12]|9231-1\.2/.test(textBlob)) push('sketch-inverse');
+      if (/radian|trig|wave|sector|9709-1\.[45]|9709-[23]\.3|9231-2\.1/.test(textBlob)) push('polar');
       push('secant');
       push('riemann');
       push('slopefield');
-      if (/polar|argand|complex|de\s*moivre|euler/.test(textBlob)) push('argand');
     }
     return list;
   }
@@ -559,7 +568,7 @@
 
         const pad = 10;
         const bx = x + pad, by = y + pad, bw = Math.max(80, w - pad * 2), bh = Math.max(80, h - pad * 2);
-        rounded(bx, by, bw, bh, 8, '#101c1ae8', COLORS.grid + 'cc');
+        rounded(bx, by, bw, bh, 8, '#0a1424e8', COLORS.grid + 'cc');
         const cx = bx + bw / 2, cy = by + bh / 2;
         const unit = Math.min(bw, bh) / 5.4;
         const toPx = (u, v) => [cx + u * unit, cy - v * unit];
@@ -692,7 +701,7 @@
         const bx = x + 8, by = y + 8, bw = w - 16, bh = h - 16;
         const cx = bx + bw / 2, cy = by + bh / 2 + 6;
         const scale = Math.min(bw, bh) * 0.24;
-        rounded(bx, by, bw, bh, 9, '#0d1a17ee', COLORS.grid);
+        rounded(bx, by, bw, bh, 9, '#0a1424ee', COLORS.grid);
 
         const yaw = space3dView.yaw, pitch = space3dView.pitch;
         const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
@@ -791,7 +800,7 @@
         const cx = bx + bw / 2, cy = by + bh / 2;
         const sc = argandScale || 1;
         const unit = Math.min(bw, bh) / (6.2 * sc);
-        rounded(bx, by, bw, bh, 9, '#0d1a17ee', COLORS.grid);
+        rounded(bx, by, bw, bh, 9, '#0a1424ee', COLORS.grid);
         const toPx = (re, im) => [cx + re * unit, cy - im * unit];
 
         // Argand grid + reference circle
@@ -868,6 +877,240 @@
           metrics: { re: zr, im: zi, mod: modZ, arg: argZ, locusKind, onLocus, bound: boundArgand }
         };
       }
+      if (mode === 'sketch-inverse' && fn && !discrete) {
+        const bx = x + 2, by = y + 2, bw = w - 4, bh = h - 4;
+        rounded(bx, by, bw, bh, 9, '#0a1424', COLORS.grid);
+        let cLo = b.xMin, cHi = b.xMax;
+        for (let i = 0; i <= 32; i++) {
+          const xx = b.xMin + (b.xMax - b.xMin) * (i / 32);
+          const yy = call(fn, xx, NaN);
+          if (Number.isFinite(yy)) { cLo = Math.min(cLo, yy); cHi = Math.max(cHi, yy); }
+        }
+        const padSpan = Math.max(1, (cHi - cLo) * 0.12);
+        const lo = cLo - padSpan, hi = cHi + padSpan;
+        const side = Math.min(bw - 34, bh - 34);
+        const ox = bx + (bw - side) / 2, oy = by + (bh - side) / 2;
+        const sx = val => ox + ((val - lo) / Math.max(1e-6, hi - lo)) * side;
+        const sy = val => oy + side - ((val - lo) / Math.max(1e-6, hi - lo)) * side;
+        // Axes if 0 in range
+        if (lo <= 0 && hi >= 0) {
+          line(ox, sy(0), ox + side, sy(0), COLORS.grid + 'cc', 1);
+          line(sx(0), oy, sx(0), oy + side, COLORS.grid + 'cc', 1);
+        }
+        // Dashed mirror line y = x
+        line(ox, oy + side, ox + side, oy, COLORS.dim + 'bb', 1.4, [6, 4]);
+        text('y = x', ox + side - 6, oy + 12, { align: 'right', size: 10.5, mono: true, color: COLORS.dim });
+        // Original curve f(x)
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i <= 80; i++) {
+          const xx = b.xMin + (b.xMax - b.xMin) * (i / 80);
+          const yy = call(fn, xx, NaN);
+          if (!Number.isFinite(yy)) { started = false; continue; }
+          const px = sx(xx), py = sy(yy);
+          if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = COLORS.mint; ctx.lineWidth = 2.1; ctx.stroke();
+        text('f(x)', bx + 12, by + 16, { size: 11, mono: true, color: COLORS.mint });
+        // True inverse curve revealed after checking
+        if (sketchRevealed) {
+          ctx.beginPath();
+          started = false;
+          for (let i = 0; i <= 80; i++) {
+            const xx = b.xMin + (b.xMax - b.xMin) * (i / 80);
+            const yy = call(fn, xx, NaN);
+            if (!Number.isFinite(yy)) { started = false; continue; }
+            const px = sx(yy), py = sy(xx);
+            if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = COLORS.blue; ctx.lineWidth = 2.1; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+          text('True f⁻¹(x)', bx + bw - 12, by + 16, { align: 'right', size: 10.5, mono: true, color: COLORS.blue });
+        }
+        // User gold reflection stroke
+        if (sketchPoints.length >= 2) {
+          ctx.beginPath();
+          sketchPoints.forEach((pt, idx) => {
+            const px = Number.isFinite(pt.x) ? sx(pt.x) : (ox + pt.u * side);
+            const py = Number.isFinite(pt.y) ? sy(pt.y) : (oy + side - ((pt.v + 1) / 2) * side);
+            if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+          ctx.strokeStyle = COLORS.gold; ctx.lineWidth = 2.6; ctx.stroke();
+        } else {
+          text('Drag across graph to sketch reflection f⁻¹(x) across y = x', bx + bw / 2, by + bh - 16, { align: 'center', size: 11.5, color: COLORS.gold + 'e0' });
+        }
+        lastPlotBox = { ...lastPlotBox, invBox: { ox, oy, side, lo, hi } };
+        return {
+          mode: 'sketch-inverse',
+          paramText: sketchPoints.length >= 5 ? `${sketchPoints.length} points sketched` : 'Drag on graph to sketch',
+          summary: sketchResult ? sketchResult.message : 'Sketch the mirror reflection of f(x) across the dashed diagonal y = x, then click “Check sketch”.',
+          metrics: { points: sketchPoints.length, revealed: sketchRevealed, score: sketchResult?.score ?? null }
+        };
+      }
+      if (mode === 'polar') {
+        const bx = x + 2, by = y + 2, bw = w - 4, bh = h - 4;
+        rounded(bx, by, bw, bh, 9, '#0a1424', COLORS.grid);
+        const cx = bx + bw * 0.5, cy = by + bh * 0.54;
+        const maxR = Math.min(bw * 0.38, bh * 0.39);
+        const thetaMax = clamp(instrument.param, 0.04, 1) * Math.PI * 2;
+        const textBlob = `${problem?.title || ''} ${problem?.section || ''}`.toLowerCase();
+        const isRose = /trig|wave|9709-2\.3|9709-3\.3|9231-2\.5/.test(textBlob);
+        const rFn = isRose ? (th => 1.5 + 0.9 * Math.cos(3 * th)) : (th => 1.25 + 1.0 * Math.cos(th));
+        const rCap = 2.5;
+        const sc = maxR / rCap;
+        // Concentric polar rings & spokes
+        [0.8, 1.6, 2.4].forEach(rad => circle(cx, cy, rad * sc, null, COLORS.grid + '88', 1));
+        for (let k = 0; k < 12; k++) {
+          const ang = (k * Math.PI) / 6;
+          line(cx, cy, cx + Math.cos(ang) * maxR, cy - Math.sin(ang) * maxR, COLORS.grid + '55', 0.9);
+        }
+        // Full dashed polar curve guide
+        ctx.beginPath();
+        for (let i = 0; i <= 180; i++) {
+          const th = (i / 180) * Math.PI * 2;
+          const rr = rFn(th) * sc;
+          const px = cx + rr * Math.cos(th), py = cy - rr * Math.sin(th);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = COLORS.dim + '77'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+        // Swept polar sector area ½∫r² dθ
+        const steps = Math.max(12, Math.round((thetaMax / (Math.PI * 2)) * 160));
+        let area = 0;
+        const dth = thetaMax / steps;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        for (let i = 0; i <= steps; i++) {
+          const th = i * dth;
+          const rv = rFn(th);
+          if (i > 0) area += 0.5 * rv * rv * dth;
+          ctx.lineTo(cx + rv * sc * Math.cos(th), cy - rv * sc * Math.sin(th));
+        }
+        ctx.closePath();
+        ctx.fillStyle = COLORS.mint + '2c'; ctx.fill();
+        ctx.strokeStyle = COLORS.mint; ctx.lineWidth = 2.2; ctx.stroke();
+        // Active radial ray
+        const curR = rFn(thetaMax);
+        const rx = cx + curR * sc * Math.cos(thetaMax), ry = cy - curR * sc * Math.sin(thetaMax);
+        line(cx, cy, rx, ry, COLORS.gold, 2.2);
+        circle(rx, ry, 5, COLORS.gold, COLORS.bg, 1.5);
+        circle(cx, cy, 3, COLORS.white);
+        text(isRose ? 'r(θ) = 1.5 + 0.9 cos(3θ)' : 'r(θ) = 1.25 + cos(θ)  (cardioid)', bx + 12, by + 16, { size: 11, mono: true, color: COLORS.mint });
+        text(`Area ½∫r²dθ = ${format(area, 2)}`, bx + bw - 12, by + 16, { align: 'right', size: 11, mono: true, color: COLORS.gold });
+        return {
+          mode: 'polar',
+          paramText: `θ = ${format(thetaMax, 2)} rad (${Math.round(thetaMax * 180 / Math.PI)}°)`,
+          summary: `r(θ) = ${format(curR, 2)}  ·  Cartesian (${format(curR * Math.cos(thetaMax), 2)}, ${format(curR * Math.sin(thetaMax), 2)})  ·  Swept polar area ½∫₀^θ r² dφ = ${format(area, 2)}`,
+          metrics: { theta: thetaMax, r: curR, area }
+        };
+      }
+      if (mode === 'clt') {
+        const bx = x + 2, by = y + 2, bw = w - 4, bh = h - 4;
+        rounded(bx, by, bw, bh, 9, '#0a1424', COLORS.grid);
+        const n = Math.max(1, Math.round(1 + clamp(instrument.param, 0, 1) * 29));
+        const mu = 50, popSd = 12;
+        const se = popSd / Math.sqrt(n);
+        const xLo = mu - 36, xHi = mu + 36;
+        const px0 = bx + 36, py0 = by + 32, pw = bw - 54, ph = bh - 60;
+        const mx = v => px0 + ((v - xLo) / (xHi - xLo)) * pw;
+        const gauss = (xx, sd) => Math.exp(-0.5 * ((xx - mu) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI));
+        // Skewed parent gamma-like density for n=1 visual contrast
+        const parentPdf = xx => {
+          const z = (xx - (mu - 14)) / 10;
+          if (z <= 0) return 0;
+          return 0.042 * z * Math.exp(-z * 0.85);
+        };
+        const yMax = Math.max(gauss(mu, se) * 1.15, 0.08);
+        const my = v => py0 + ph - (v / yMax) * ph;
+        line(px0, py0 + ph, px0 + pw, py0 + ph, COLORS.grid, 1.2);
+        // 95% confidence band μ ± 1.96·SE
+        const ciLo = mu - 1.96 * se, ciHi = mu + 1.96 * se;
+        ctx.beginPath();
+        ctx.moveTo(mx(ciLo), py0 + ph);
+        for (let i = 0; i <= 50; i++) {
+          const xx = ciLo + (ciHi - ciLo) * (i / 50);
+          ctx.lineTo(mx(xx), my(gauss(xx, se)));
+        }
+        ctx.lineTo(mx(ciHi), py0 + ph);
+        ctx.closePath();
+        ctx.fillStyle = COLORS.mint + '28'; ctx.fill();
+        // Dashed parent skewed population
+        ctx.beginPath();
+        for (let i = 0; i <= 90; i++) {
+          const xx = xLo + (xHi - xLo) * (i / 90);
+          const py = my(parentPdf(xx));
+          if (i === 0) ctx.moveTo(mx(xx), py); else ctx.lineTo(mx(xx), py);
+        }
+        ctx.strokeStyle = COLORS.dim + '99'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+        // Sampling distribution of sample mean X̄
+        ctx.beginPath();
+        for (let i = 0; i <= 110; i++) {
+          const xx = xLo + (xHi - xLo) * (i / 110);
+          const py = my(gauss(xx, se));
+          if (i === 0) ctx.moveTo(mx(xx), py); else ctx.lineTo(mx(xx), py);
+        }
+        ctx.strokeStyle = COLORS.mint; ctx.lineWidth = 2.4; ctx.stroke();
+        line(mx(mu), py0, mx(mu), py0 + ph, COLORS.gold + 'aa', 1.3, [4, 3]);
+        text(`Parent X (skewed, σ = ${popSd}) vs Sample Mean X̄`, bx + 12, by + 16, { size: 11, mono: true, color: COLORS.muted });
+        text(`n = ${n}  ·  SE = σ/√n = ${format(se, 2)}`, bx + bw - 12, by + 16, { align: 'right', size: 11, mono: true, color: COLORS.gold });
+        text(`95% band: [${format(ciLo, 1)}, ${format(ciHi, 1)}]`, mx(mu), py0 + ph + 16, { align: 'center', size: 10.5, mono: true, color: COLORS.mint });
+        return {
+          mode: 'clt',
+          paramText: `Sample size n = ${n}`,
+          summary: `As n grows from 1 to ${n}, X̄ ~ N(${mu}, ${format(se * se, 2)}) narrows at rate 1/√n: SE = ${format(se, 2)} and 95% of sample means lie in [${format(ciLo, 1)}, ${format(ciHi, 1)}].`,
+          metrics: { n, se, ciLo, ciHi }
+        };
+      }
+      if (mode === 'projectile') {
+        const bx = x + 2, by = y + 2, bw = w - 4, bh = h - 4;
+        rounded(bx, by, bw, bh, 9, '#0a1424', COLORS.grid);
+        const deg = Math.round(15 + clamp(instrument.param, 0, 1) * 60);
+        const compDeg = 90 - deg;
+        const rad = (deg * Math.PI) / 180;
+        const compRad = (compDeg * Math.PI) / 180;
+        const u = 20, g = 10;
+        const vx = u * Math.cos(rad), vy = u * Math.sin(rad);
+        const tFlight = (2 * vy) / g;
+        const range = vx * tFlight;
+        const apex = (vy * vy) / (2 * g);
+        const px0 = bx + 38, py0 = by + 32, pw = bw - 56, ph = bh - 58;
+        const xMaxR = 44, yMaxH = 22;
+        const mx = xx => px0 + (xx / xMaxR) * pw;
+        const my = yy => py0 + ph - (yy / yMaxH) * ph;
+        line(px0, py0 + ph, px0 + pw, py0 + ph, COLORS.grid, 1.3);
+        line(px0, py0, px0, py0 + ph, COLORS.grid, 1.1);
+        // Complementary angle ghost trajectory (same range!)
+        const cvx = u * Math.cos(compRad), cvy = u * Math.sin(compRad);
+        const cFlight = (2 * cvy) / g;
+        ctx.beginPath();
+        for (let i = 0; i <= 60; i++) {
+          const tt = cFlight * (i / 60);
+          const xx = cvx * tt, yy = cvy * tt - 0.5 * g * tt * tt;
+          if (i === 0) ctx.moveTo(mx(xx), my(yy)); else ctx.lineTo(mx(xx), my(yy));
+        }
+        ctx.strokeStyle = COLORS.dim + '88'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+        // Active parabolic trajectory
+        ctx.beginPath();
+        for (let i = 0; i <= 70; i++) {
+          const tt = tFlight * (i / 70);
+          const xx = vx * tt, yy = vy * tt - 0.5 * g * tt * tt;
+          if (i === 0) ctx.moveTo(mx(xx), my(yy)); else ctx.lineTo(mx(xx), my(yy));
+        }
+        ctx.strokeStyle = COLORS.mint; ctx.lineWidth = 2.4; ctx.stroke();
+        // Launch velocity component arrows (vx, vy)
+        const vScale = 2.4;
+        arrow(px0, py0 + ph, px0 + vx * vScale, py0 + ph, COLORS.blue, 1.8);
+        arrow(px0, py0 + ph, px0, py0 + ph - vy * vScale, COLORS.gold, 1.8);
+        // Apex & landing markers
+        circle(mx(range / 2), my(apex), 4.5, COLORS.gold, COLORS.bg, 1.5);
+        circle(mx(range), my(0), 4.5, COLORS.mint, COLORS.bg, 1.5);
+        text(`u = ${u} m/s, θ = ${deg}°  (dashed: ${compDeg}° hits same range!)`, bx + 12, by + 16, { size: 10.5, mono: true, color: COLORS.mint });
+        text(`R = ${format(range, 1)} m · H = ${format(apex, 1)} m`, bx + bw - 12, by + 16, { align: 'right', size: 10.5, mono: true, color: COLORS.gold });
+        return {
+          mode: 'projectile',
+          paramText: `θ = ${deg}°`,
+          summary: `vₓ = ${format(vx, 1)} m/s, vᵧ = ${format(vy, 1)} m/s  ·  Flight T = ${format(tFlight, 2)} s  ·  Apex H = ${format(apex, 1)} m  ·  Range R = ${format(range, 1)} m (matched by complementary angle ${compDeg}°).`,
+          metrics: { deg, vx, vy, tFlight, apex, range }
+        };
+      }
       return null;
     }
 
@@ -894,7 +1137,7 @@
           line(mapX(xB), y, mapX(xB), y + h, COLORS.blue + 'aa', 1.4, [4, 3]);
           if (cue.label) {
             const lx = clamp(mapX((xA + xB) / 2), x + 78, x + w - 78);
-            rounded(lx - 74, y + 8, 148, 22, 6, '#0f201ae8', COLORS.blue + '99');
+            rounded(lx - 74, y + 8, 148, 22, 6, '#0c182de8', COLORS.blue + '99');
             text(cue.label, lx, y + 19, { align: 'center', size: 10.5, mono: true, color: COLORS.blue, maxWidth: 140 });
           }
         } else if (Number.isFinite(cue.x) && Number.isFinite(cue.y)) {
@@ -918,13 +1161,13 @@
             circle(cpx, cpy, 7, COLORS.bg, COLORS.blue, 2);
             const clx = clamp(cpx, x + 64, x + w - 64);
             const cly = Math.abs(cpx - px) < 95 ? y + h - 18 : y + 18;
-            rounded(clx - 58, cly - 10, 116, 20, 5, '#0f201af0', COLORS.blue + 'aa');
+            rounded(clx - 58, cly - 10, 116, 20, 5, '#0c182df0', COLORS.blue + 'aa');
             text('Your mental mark', clx, cly, { align: 'center', size: 10, mono: true, color: COLORS.blue, maxWidth: 108 });
           }
           if (cue.label) {
             const lx = clamp(px, x + 72, x + w - 72);
             const ly = py - 22 < y + 14 ? py + 24 : py - 22;
-            rounded(lx - 68, ly - 10, 136, 20, 5, '#0f201af0', COLORS.gold + 'b0');
+            rounded(lx - 68, ly - 10, 136, 20, 5, '#0c182df0', COLORS.gold + 'b0');
             text(cue.label, lx, ly, { align: 'center', size: 10.5, mono: true, color: COLORS.gold, maxWidth: 128 });
           }
         }
@@ -937,7 +1180,7 @@
         const bx = x + 6, by = y + 6, bw = w - 12, bh = h - 12;
         const cx = bx + bw / 2, cy = by + bh * 0.50;
         const scale = Math.min(bw, bh) / 39;
-        rounded(bx, by, bw, bh, 9, '#0d1b17f2', COLORS.grid);
+        rounded(bx, by, bw, bh, 9, '#0a1424f2', COLORS.grid);
         line(bx + 12, cy, bx + bw - 12, cy, COLORS.grid + '80', 1, [3, 4]);
         line(cx, by + 12, cx, by + bh - 12, COLORS.grid + '80', 1, [3, 4]);
 
@@ -975,7 +1218,7 @@
         const bx = x + 6, by = y + 6, bw = w - 12, bh = h - 12;
         const cx = bx + bw / 2, cy = by + bh / 2;
         const unit = Math.min(bw, bh) / 7.2;
-        rounded(bx, by, bw, bh, 9, '#0d1b17f2', COLORS.grid);
+        rounded(bx, by, bw, bh, 9, '#0a1424f2', COLORS.grid);
         const [[m00, m01], [m10, m11]] = ov.matrix;
         const det = m00 * m11 - m01 * m10;
         const tr = m00 + m11;
@@ -999,7 +1242,7 @@
       if (ov.kind === 'curve-fit' && typeof ov.fn === 'function') {
         const bx = x + 6, by = y + 6, bw = w - 12, bh = h - 12;
         const dom = ov.domain || b;
-        rounded(bx, by, bw, bh, 9, '#0d1b17f2', COLORS.grid);
+        rounded(bx, by, bw, bh, 9, '#0a1424f2', COLORS.grid);
         const padL = 34, padR = 14, padT = 26, padB = 22;
         const px0 = bx + padL, py0 = by + padT, pw = Math.max(40, bw - padL - padR), ph = Math.max(40, bh - padT - padB);
         const mx = v => px0 + (v - dom.xMin) / Math.max(1e-6, dom.xMax - dom.xMin) * pw;
@@ -1046,7 +1289,7 @@
       const ov = synthesisOverlay;
       const bx = rect.x + 6, by = rect.y + 6, bw = Math.max(120, rect.w - 12), bh = Math.max(120, rect.h - 12);
       lastPlotBox = { x: bx, y: by, w: bw, h: bh };
-      rounded(bx, by, bw, bh, 11, '#0d1b17', COLORS.grid);
+      rounded(bx, by, bw, bh, 11, '#0a1424', COLORS.grid);
 
       ctx.save();
       ctx.beginPath(); ctx.rect(bx - 2, by - 2, bw + 4, bh + 4); ctx.clip();
@@ -1176,7 +1419,7 @@
           if (pin.label) {
             const lx = clamp(px, px0 + 54, px0 + pw - 54);
             const ly = py - 18 < py0 + 10 ? py + 20 : py - 18;
-            rounded(lx - 52, ly - 10, 104, 20, 5, '#0f201ae8', COLORS.mint + '90');
+            rounded(lx - 52, ly - 10, 104, 20, 5, '#0c182de8', COLORS.mint + '90');
             text(pin.label, lx, ly, { align: 'center', size: 10.5, mono: true, color: COLORS.mint, maxWidth: 96 });
           }
         }
@@ -1187,7 +1430,7 @@
     function drawStudioVisual(spec, rect) {
       const bx = rect.x + 6, by = rect.y + 6, bw = Math.max(120, rect.w - 12), bh = Math.max(120, rect.h - 12);
       lastPlotBox = { x: bx, y: by, w: bw, h: bh };
-      rounded(bx, by, bw, bh, 11, '#0d1b17', COLORS.grid);
+      rounded(bx, by, bw, bh, 11, '#0a1424', COLORS.grid);
 
       ctx.save();
       ctx.beginPath(); ctx.rect(bx - 2, by - 2, bw + 4, bh + 4); ctx.clip();
@@ -1238,7 +1481,7 @@
           text(`μ = ${format(spec.mu, 1)}`, mx(spec.mu), py0 + 12, { align: 'center', size: 10.5, mono: true, color: COLORS.mint });
           line(mx(thr), py0, mx(thr), py0 + ph, COLORS.gold, 1.8, [5, 4]);
           const tx = clamp(mx(thr), px0 + 54, px0 + pw - 54);
-          rounded(tx - 50, py0 + 22, 100, 20, 5, '#0f201ae8', COLORS.gold + '99');
+          rounded(tx - 50, py0 + 22, 100, 20, 5, '#0c182de8', COLORS.gold + '99');
           text(`x = ${format(thr, 1)}`, tx, py0 + 32, { align: 'center', size: 10.5, mono: true, color: COLORS.gold });
         } else if (spec.revealed && Array.isArray(spec.shadeArea) && spec.shadeArea.length === 2 && curveFn) {
           const [a, b2] = spec.shadeArea;
@@ -1280,7 +1523,7 @@
             circle(mpx, mpy, 6, COLORS.gold, COLORS.bg, 1.8);
             const lx = clamp(mpx, px0 + 62, px0 + pw - 62);
             const ly = mpy - 20 < py0 + 12 ? mpy + 22 : mpy - 20;
-            rounded(lx - 58, ly - 10, 116, 20, 5, '#0f201ae8', COLORS.gold + 'b0');
+            rounded(lx - 58, ly - 10, 116, 20, 5, '#0c182de8', COLORS.gold + 'b0');
             text(`(${format(spec.markerX, 2)}, ${format(myVal, 2)})`, lx, ly, { align: 'center', size: 10.5, mono: true, color: COLORS.gold });
           }
         }
@@ -1320,7 +1563,7 @@
         if (spec.revealed) {
           const magA = Math.hypot(...a), magB = Math.hypot(...b2);
           const deg = Math.acos(clamp(dotAB / (magA * magB), -1, 1)) * 180 / Math.PI;
-          rounded(bx + bw - 210, by + 14, 196, 48, 8, '#0f201ae8', COLORS.gold + '90');
+          rounded(bx + bw - 210, by + 14, 196, 48, 8, '#0c182de8', COLORS.gold + '90');
           text(`a·b = ${format(dotAB, 2)}  |a| = ${format(magA, 2)}`, bx + bw - 112, by + 30, { align: 'center', size: 11, mono: true, color: COLORS.mint });
           text(`θ ≈ ${format(deg, 1)}°  proj = ${format(Math.abs(dotAB) / magB, 2)}`, bx + bw - 112, by + 48, { align: 'center', size: 11, mono: true, color: COLORS.gold });
         } else {
@@ -1357,7 +1600,7 @@
         const ch = spec.challenge || {};
         const res = spec.result || null;
         text('CONJECTURE STRESS TEST · LHS vs RHS BALANCE', bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold });
-        rounded(bx + 16, by + 38, bw - 32, 42, 8, '#132620', COLORS.grid);
+        rounded(bx + 16, by + 38, bw - 32, 42, 8, '#11223b', COLORS.grid);
         text(ch.claim || 'Test concrete values to break the claim', bx + bw / 2, by + 59, { align: 'center', size: bw < 440 ? 12.5 : 14, mono: true, color: COLORS.white, maxWidth: bw - 52 });
 
         const hasVals = res && Number.isFinite(res.lhs) && Number.isFinite(res.rhs);
@@ -1388,7 +1631,7 @@
             : res.domainFail
               ? 'OUTSIDE DOMAIN · CHECK PREMISES'
               : 'COINCIDENCE · LHS = RHS (TRY NON-TRIVIAL VALUES)';
-          rounded(bx + 16, by + bh - 40, bw - 32, 28, 7, '#11221d', badgeColor);
+          rounded(bx + 16, by + bh - 40, bw - 32, 28, 7, '#0e1d34', badgeColor);
           text(badgeText, bx + bw / 2, by + bh - 26, { align: 'center', size: 11.5, mono: true, weight: 600, color: badgeColor, maxWidth: bw - 48 });
         } else {
           // Awaiting probe state
@@ -1415,7 +1658,7 @@
         const isInduction = ch.method === 'induction';
 
         text(`PROOF ARCHITECTURE · ${String(ch.methodLabel || 'DEDUCTIVE CHAIN').toUpperCase()}`, bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold });
-        rounded(bx + 16, by + 36, bw - 32, 34, 8, '#132620', COLORS.grid);
+        rounded(bx + 16, by + 36, bw - 32, 34, 8, '#11223b', COLORS.grid);
         text(ch.theorem || 'Build a logically complete proof chain', bx + bw / 2, by + 53, { align: 'center', size: 12.5, mono: true, color: COLORS.white, maxWidth: bw - 48 });
 
         const chainX = isInduction && bw > 420 ? bx + 142 : bx + 20;
@@ -1429,7 +1672,7 @@
         if (isInduction && bw > 420) {
           // Left domino / induction ladder visual
           const lx = bx + 20, lw = 104;
-          rounded(lx, topY, lw, availH, 9, '#10201b', COLORS.grid);
+          rounded(lx, topY, lw, availH, 9, '#0d1b31', COLORS.grid);
           text('INDUCTION', lx + lw / 2, topY + 16, { align: 'center', size: 10, weight: 600, color: COLORS.mint });
           const rungs = ['n = 1', 'n = k', 'n = k + 1', '∀ n ≥ 1'];
           rungs.forEach((lbl, idx) => {
@@ -1438,7 +1681,7 @@
             const ok = res?.slotResults?.[idx]?.ok;
             const c = res ? (ok ? COLORS.mint : '#e68c6c') : (lit ? COLORS.gold : COLORS.dim);
             if (idx > 0) line(lx + lw / 2, ry - 26, lx + lw / 2, ry - 12, c + '88', 1.6);
-            rounded(lx + 14, ry - 12, lw - 28, 24, 5, lit || res ? c + '24' : '#0c1814', c);
+            rounded(lx + 14, ry - 12, lw - 28, 24, 5, lit || res ? c + '24' : '#091322', c);
             text(lbl, lx + lw / 2, ry, { align: 'center', size: 10.5, mono: true, weight: 600, color: lit || res ? COLORS.white : COLORS.dim });
           });
         }
@@ -1449,7 +1692,7 @@
           const chosen = pickId ? (slot.options || []).find(o => o.id === pickId) : null;
           const sr = res?.slotResults?.[idx];
           const stroke = sr ? (sr.ok ? COLORS.mint : '#e68c6c') : (chosen ? COLORS.gold : COLORS.grid);
-          const fill = sr ? (sr.ok ? COLORS.mint + '1c' : '#e68c6c1c') : (chosen ? COLORS.gold + '16' : '#10201b');
+          const fill = sr ? (sr.ok ? COLORS.mint + '1c' : '#e68c6c1c') : (chosen ? COLORS.gold + '16' : '#0d1b31');
           rounded(chainX, sy, chainW, boxH, 8, fill, stroke);
           const rawHeading = slot.heading || 'Step';
           const slotTitle = /^\d+\./.test(rawHeading) ? rawHeading : `${idx + 1}. ${rawHeading}`;
@@ -1647,7 +1890,7 @@
           if (hl.label) {
             const labelX = clamp(px, x + 52, x + w - 52);
             const labelY = py - 16 < y + 12 ? py + 18 : py - 16;
-            rounded(labelX - 48, labelY - 10, 96, 20, 5, '#12221ce8', COLORS.gold + '80');
+            rounded(labelX - 48, labelY - 10, 96, 20, 5, '#0f1e35e8', COLORS.gold + '80');
             text(hl.label, labelX, labelY, { align: 'center', size: 10.5, mono: true, color: COLORS.gold, maxWidth: 90 });
           }
         }
@@ -1702,7 +1945,7 @@
           const py = ground - clamp(call(p.height, pastT, call(curves[0]?.fn, pastT)) / maxH, 0, 1) * (ground - top);
           circle(trackX, py, 3, COLORS.mint + Math.floor((6 - i) * 13).toString(16).padStart(2, '0'));
         }
-        rounded(trackX - 17, yp - 16, 34, 32, 9, '#203f34', COLORS.mint);
+        rounded(trackX - 17, yp - 16, 34, 32, 9, '#173054', COLORS.mint);
         rounded(trackX - 9, yp - 10, 18, 12, 4, COLORS.mint + '35');
         line(trackX - 8, yp + 10, trackX + 8, yp + 10, COLORS.gold, 2);
         const measureX = trackX + 54;
@@ -1725,7 +1968,7 @@
           const tw = Math.min(120, body.w * .58), th = Math.min(body.h - 10, compact ? 78 : 200);
           const tx = bx - tw / 2, ty = by - th / 2;
           const level = clamp(amount / cap, 0, 1), wy = ty + th * (1 - level);
-          rounded(tx, ty, tw, th, 10, '#162c25', COLORS.dim + '90');
+          rounded(tx, ty, tw, th, 10, '#11233e', COLORS.dim + '90');
           ctx.save(); ctx.beginPath(); ctx.rect(tx + 3, ty + 3, tw - 6, th - 6); ctx.clip();
           ctx.beginPath(); ctx.moveTo(tx + 2, ty + th);
           ctx.lineTo(tx + 2, wy);
@@ -1900,7 +2143,7 @@
     function drawMindsEyeVeil(s) {
       if (!veil || !veil.active) return;
       const pad = 6, vx = pad, vy = pad, vw = width - pad * 2, vh = height - pad * 2;
-      rounded(vx, vy, vw, vh, 12, '#0b1814', COLORS.grid);
+      rounded(vx, vy, vw, vh, 12, '#081220', COLORS.grid);
       const cx = vx + vw / 2, cy = vy + vh * 0.44;
       const maxR = Math.min(vw, vh) * 0.34;
       for (let k = 1; k <= 3; k++) {
@@ -2055,11 +2298,14 @@
             if (!customMatrix) customMatrix = [[lastMatrixGeo.m00, lastMatrixGeo.m01], [lastMatrixGeo.m10, lastMatrixGeo.m11]];
           }
         }
-        if (!dragMode && instrument.mode === 'sketch-deriv' && inPlot) {
-          dragMode = 'sketch';
+        if (!dragMode && (instrument.mode === 'sketch-deriv' || instrument.mode === 'sketch-inverse') && inPlot) {
+          dragMode = instrument.mode === 'sketch-inverse' ? 'sketch-inverse' : 'sketch';
           sketchPoints = [];
           sketchRevealed = false;
           sketchResult = null;
+        }
+        if (!dragMode && (instrument.mode === 'polar' || instrument.mode === 'clt' || instrument.mode === 'projectile') && inPlot) {
+          dragMode = 'threshold';
         }
         if (!dragMode && instrument.mode === 'secant' && lastSecantGeo) {
           if (Math.hypot(pt.x - lastSecantGeo.x1Px, pt.y - lastSecantGeo.y1Px) <= 28) {
@@ -2126,6 +2372,20 @@
         playing = false; dirty = true; draw(); notify(performance.now(), true);
         return true;
       }
+      if (dragMode === 'sketch-inverse' && lastPlotBox.invBox) {
+        const ib = lastPlotBox.invBox;
+        const u = clamp((pt.x - ib.ox) / Math.max(1, ib.side), 0, 1);
+        const vNorm = clamp((ib.oy + ib.side - pt.y) / Math.max(1, ib.side), 0, 1);
+        const mx = ib.lo + u * (ib.hi - ib.lo);
+        const my = ib.lo + vNorm * (ib.hi - ib.lo);
+        const prev = sketchPoints[sketchPoints.length - 1];
+        if (!prev || Math.hypot(u - prev.u, vNorm - prev.v) > 0.012) {
+          sketchPoints.push({ u, v: vNorm * 2 - 1, x: mx, y: my });
+          if (sketchPoints.length > 260) sketchPoints.shift();
+        }
+        playing = false; dirty = true; draw(); notify(performance.now(), true);
+        return true;
+      }
       if (dragMode === 'secant-x1' && lastSecantGeo) {
         const u = clamp((pt.x - lastPlotBox.x) / Math.max(1, lastPlotBox.w), 0, 1);
         const targetX = lastSecantGeo.xMin + u * lastSecantGeo.xSpan;
@@ -2166,9 +2426,9 @@
         const d2 = Math.hypot(pt.x - lastMatrixGeo.e2[0], pt.y - lastMatrixGeo.e2[1]);
         if (d1 <= 32 || d2 <= 32) { canvas.style.cursor = 'grab'; return; }
       }
-      if (instrument.mode === 'sketch-deriv' && inPlot) { canvas.style.cursor = 'crosshair'; return; }
+      if ((instrument.mode === 'sketch-deriv' || instrument.mode === 'sketch-inverse') && inPlot) { canvas.style.cursor = 'crosshair'; return; }
       if (instrument.mode === 'secant' && lastSecantGeo && Math.hypot(pt.x - lastSecantGeo.x1Px, pt.y - lastSecantGeo.y1Px) <= 28) { canvas.style.cursor = 'grab'; return; }
-      if (instrument.mode === 'threshold' && inPlot) { canvas.style.cursor = 'ew-resize'; return; }
+      if ((instrument.mode === 'threshold' || instrument.mode === 'polar' || instrument.mode === 'clt' || instrument.mode === 'projectile') && inPlot) { canvas.style.cursor = 'ew-resize'; return; }
       canvas.style.cursor = inPlot ? 'ew-resize' : '';
     }
     function onKeyDown(e) {
