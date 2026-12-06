@@ -1,8 +1,10 @@
-name: Check Emergent Mathematics
+name: Check and publish Emergent Mathematics
 
 on:
   push:
+    branches-ignore: [web-release]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,10 +15,90 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build release assets
-        run: npm run build
-      - name: Test mathematics and release
-        run: npm test
+      - name: Build and test the maintained game
+        run: npm run check
+      - name: Stage the flat release and its content inventory
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/web-release"
+          cp -R emergent-mathematics "$release"
+          # Preserve immutable URLs referenced by older cached entry pages.
+          git fetch --no-tags --depth=1 origin refs/heads/web-release
+          mkdir "$RUNNER_TEMP/previous"
+          git archive FETCH_HEAD assets | tar -x -C "$RUNNER_TEMP/previous"
+          for folder in archive/website/emergent-mathematics/assets "$RUNNER_TEMP/previous/assets"; do
+            for asset in "$folder"/*; do
+              [[ ${asset##*/} =~ ^[a-z-]+[.][a-f0-9]{12}[.](css|js)$ ]] || continue
+              [[ -f "$asset" && ! -L "$asset" ]]
+              target="$release/assets/${asset##*/}"
+              if [[ -e "$target" ]]; then cmp "$target" "$asset"; else cp "$asset" "$target"; fi
+            done
+          done
+          python3 scripts/release-manifest.py write "$release" "$GITHUB_SHA"
+      - name: Upload the checked release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-release
+          path: ${{ runner.temp }}/web-release/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-web-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-release
+          path: ${{ runner.temp }}/web-release/
+      - name: Verify release provenance and every file digest
+        run: python3 scripts/release-manifest.py verify "$RUNNER_TEMP/web-release" "$GITHUB_SHA"
+      - name: Advance the release branch to the verified files
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A delayed run must never publish over a newer main revision.
+          git fetch --no-tags --depth=1 origin refs/heads/main
+          if [[ $(git rev-parse FETCH_HEAD) != "$GITHUB_SHA" ]]; then exit 0; fi
+
+          export GIT_INDEX_FILE="$RUNNER_TEMP/web-release.index"
+          git read-tree --empty
+          git --work-tree="$RUNNER_TEMP/web-release" add --all --force -- .
+          tree=$(git write-tree)
+          previous=$(git ls-remote --heads origin refs/heads/web-release)
+          parents=()
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin refs/heads/web-release
+            if [[ $(git rev-parse 'FETCH_HEAD^{tree}') == "$tree" ]]; then exit 0; fi
+            parents=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" "${parents[@]}" -m "Publish Emergent Mathematics from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/web-release"
+
+      - name: Notify the website updater
+        env:
+          GH_TOKEN: ${{ secrets.SITE_MODULES_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::SITE_MODULES_TOKEN is unset. The site updater can run on schedule or by manual dispatch."
+            exit 0
+          fi
+          gh workflow run update-site-modules.yml --ref main --repo dream-unity/Philosophy-of-intelligence
