@@ -1,0 +1,19 @@
+{
+  "name": "emergent-mathematics",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An active learning mathematics game for Philosophy of Intelligence.",
+  "homepage": "https://www.philosophyofintelligence.life/emergentmathematics/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dream-unity/Emergent-mathematics.git"
+  },
+  "scripts": {
+    "build": "node scripts/build-emergent-mathematics.mjs",
+    "test": "node --test tests/emergent-*.test.cjs",
+    "check": "npm run build && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
