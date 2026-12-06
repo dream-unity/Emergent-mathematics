@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "sourceRepository": "https://github.com/dream-unity/Emergent-mathematics",
+  "sourceCommit": "b1d5aad6bd4fe766ef98c3d2e303a1e24bf2ec91",
+  "routes": [
+    "/emergentmathematics/",
+    "/emergent-mathematics/"
+  ],
+  "files": {
+    "APPLIED_COVERAGE.md": {
+      "sha256": "7b4397979bf14a94a1cbb046acffe9f18e998c206577bb9ea4a3353a43e3acaf",
+      "bytes": 6731
+    },
+    "CONTENT_AUTHORING.md": {
+      "sha256": "449ba2f852627836502d4fd08c2083645f273cfbf4e9d7f2c299fb59667aad64",
+      "bytes": 5367
+    },
+    "CURRICULUM_AND_RELEASE_AUDIT.md": {
+      "sha256": "5269d9d0f13e68ec15b026c1c4f7d3cf4f49b162b95c7ca03d113858880a1bf5",
+      "bytes": 12581
+    },
+    "CURRICULUM_CHECKLIST.csv": {
+      "sha256": "3fbd9cec9e65961ad408967e078cd7617d8e64c413926a14c0fb198ef409cc01",
+      "bytes": 56276
+    },
+    "FURTHER_COVERAGE.md": {
+      "sha256": "8a316a4a00417d963368dc6263d97dc2c27d85487ae199c466c1aa03c95e012f",
+      "bytes": 11180
+    },
+    "PURE_COVERAGE_AUDIT.md": {
+      "sha256": "7ed50a9c5e00094ba9935acc004600fc9d4fd49cb18fe2a1b0bf2c26fb5dfb3c",
+      "bytes": 30037
+    },
+    "README.md": {
+      "sha256": "22e9c0a0b169dab2666fa52edd8367679f1939d07812607f99c6345fa787d1fe",
+      "bytes": 10185
+    },
+    "assets/content-applied.abe4be316036.js": {
+      "sha256": "abe4be316036ad94c75cf13ee928a98d6d8060308587d9bcb64e551cf1e63d29",
+      "bytes": 138954
+    },
+    "assets/content-further.ca16392bd443.js": {
+      "sha256": "ca16392bd443841529cb38144e2f7f1b5278d2c1dcec9d9cbcd8fdd33187f1ac",
+      "bytes": 179373
+    },
+    "assets/content-kit.bfcabe78ae5a.js": {
+      "sha256": "bfcabe78ae5abaa14cd15b2e56a4e8e934f4e5dcd8ee6ca3b64d304d8389c1bb",
+      "bytes": 6276
+    },
+    "assets/content-pure.34e7af50bb9e.js": {
+      "sha256": "34e7af50bb9e4b759e5ba7cc0682be434aba90b17c5d228fff41cdf86cb3f5ab",
+      "bytes": 155044
+    },
+    "assets/content.950a293beea9.js": {
+      "sha256": "950a293beea94926c8024d4313c71c03636ae705f44565f74fc2ed102b2ac309",
+      "bytes": 85337
+    },
+    "assets/content.95f6487dbae8.js": {
+      "sha256": "95f6487dbae887f9ed07080784e447f1f6ef2a09e7a9c01f109bfe462a9571a1",
+      "bytes": 85430
+    },
+    "assets/content.b582af83596b.js": {
+      "sha256": "b582af83596bf4078599fd970ec739dc2423cc7a8c01165dc86572480b3adbb8",
+      "bytes": 53288
+    },
+    "assets/curriculum.043a811d9a35.js": {
+      "sha256": "043a811d9a35d20074beca15db16fe62e681b8ef2eeae38127500bec773168cc",
+      "bytes": 9835
+    },
+    "assets/curriculum.28b092aefae9.js": {
+      "sha256": "28b092aefae9dee8aa382c0f35f9802a2edc2f5b8f584e8f476da881a6b15465",
+      "bytes": 35714
+    },
+    "assets/curriculum.500b2cac1d37.js": {
+      "sha256": "500b2cac1d3706ebdbe096c524b96509b8c05244b78d614c8713b521c8dfcad3",
+      "bytes": 15422
+    },
+    "assets/curriculum.8490a1caa0d1.js": {
+      "sha256": "8490a1caa0d177db715b6ffd0d8e1f866db6d76b8ce88ed4a31ecb640cdfaafa",
+      "bytes": 25868
+    },
+    "assets/curriculum.96c1cf427db4.js": {
+      "sha256": "96c1cf427db45a11205e90b23ba3a28341c2e7cf71c205fb591fc243fe4bc977",
+      "bytes": 24618
+    },
+    "assets/engine.1df223724099.js": {
+      "sha256": "1df2237240993e69f5ae3e4b76a139760f8545c4ff07746ddf59602514ecc623",
+      "bytes": 179129
+    },
+    "assets/engine.623f57bf0fd1.js": {
+      "sha256": "623f57bf0fd1e240780cfa47323926bb12ad9d7978dc9649955a9ebc9ea85025",
+      "bytes": 102134
+    },
+    "assets/engine.90f1384f8c7e.js": {
+      "sha256": "90f1384f8c7e688485b2aa75bae8ac33e1178df4873f6673848cb2f887763170",
+      "bytes": 24861
+    },
+    "assets/engine.e745340ccb2e.js": {
+      "sha256": "e745340ccb2ee6fc511e6bffaf1ff3eefba104099cc61c62d3a28f008a3264bf",
+      "bytes": 319823
+    },
+    "assets/engine.fb932e888a57.js": {
+      "sha256": "fb932e888a570526340fbf4040d0f249e1e923602df6192143c68a1d1316dc62",
+      "bytes": 15634
+    },
+    "assets/game.0651ec4f9839.js": {
+      "sha256": "0651ec4f9839186136b78f6645ed975bb948d4821a45b99402512d65c9b01174",
+      "bytes": 55541
+    },
+    "assets/game.0b135459c83b.js": {
+      "sha256": "0b135459c83bc53a5406594e9f9dac4a4f9b0f2b63cc8cbaa0691541ccf7c2c5",
+      "bytes": 162709
+    },
+    "assets/game.1d6bb1119d17.css": {
+      "sha256": "1d6bb1119d177b208309e4fe073ef0828ca76330f3dbfd24db0da61f77e779a5",
+      "bytes": 46877
+    },
+    "assets/game.2f88619e43aa.css": {
+      "sha256": "2f88619e43aa4d7027aeb4b4c8930730cc3c2679edb06f07334ca35b8381478e",
+      "bytes": 36785
+    },
+    "assets/game.61f287ed9e5b.js": {
+      "sha256": "61f287ed9e5bd7f906498d12cf6d431e0abdea330b88b1bf4a729ac0f02e4ffd",
+      "bytes": 134566
+    },
+    "assets/game.a8e7a795b4bc.css": {
+      "sha256": "a8e7a795b4bc025b4aea238ab1fc8bc29e1416c0d163cedc5ace2e609c0ebef5",
+      "bytes": 67245
+    },
+    "assets/game.ab864c67179c.js": {
+      "sha256": "ab864c67179cee2949cac3aedaf1a9787dfb24d1a842c0a2de061590bce07a98",
+      "bytes": 104902
+    },
+    "assets/game.d572502a64d6.css": {
+      "sha256": "d572502a64d6feba8c8adb6127adeaa0201c11592d5551b52de7822760ea8baf",
+      "bytes": 57005
+    },
+    "assets/game.f737d0697d03.js": {
+      "sha256": "f737d0697d03b502bdfd03b642c446e0759fa0a918b548c46ec4c85811a342b2",
+      "bytes": 75511
+    },
+    "assets/game.fd19705fea07.css": {
+      "sha256": "fd19705fea07d8d9b7b28131b934d1f563836a1ada5f6038fe64bafc11fa5fe1",
+      "bytes": 75811
+    },
+    "assets/scenes.76232b857565.js": {
+      "sha256": "76232b857565ff14e26a29f1a5adcd721c4faa6df5d2f1e45f513d41dffe2b4b",
+      "bytes": 73106
+    },
+    "assets/scenes.77ebbe98e4d0.js": {
+      "sha256": "77ebbe98e4d0cc7677a68f174bcb9d47f8ca0f7b50bc799ec2446563edb35b30",
+      "bytes": 106336
+    },
+    "assets/scenes.8ac56125a260.js": {
+      "sha256": "8ac56125a26081cccfb4cd60d11e85d1b10b5d2aefbd7641c12f50b1da2810d4",
+      "bytes": 43306
+    },
+    "assets/scenes.95b059ae538b.js": {
+      "sha256": "95b059ae538b459591ae5eeb78832300341130dea7923257e1ad134867a4be08",
+      "bytes": 36420
+    },
+    "assets/scenes.fc74949bea45.js": {
+      "sha256": "fc74949bea45a65a2bcfcb99593ad9617a227dbcbd816afc5140a2378e038339",
+      "bytes": 149163
+    },
+    "content-applied.js": {
+      "sha256": "abe4be316036ad94c75cf13ee928a98d6d8060308587d9bcb64e551cf1e63d29",
+      "bytes": 138954
+    },
+    "content-further.js": {
+      "sha256": "ca16392bd443841529cb38144e2f7f1b5278d2c1dcec9d9cbcd8fdd33187f1ac",
+      "bytes": 179373
+    },
+    "content-kit.js": {
+      "sha256": "bfcabe78ae5abaa14cd15b2e56a4e8e934f4e5dcd8ee6ca3b64d304d8389c1bb",
+      "bytes": 6276
+    },
+    "content-pure.js": {
+      "sha256": "34e7af50bb9e4b759e5ba7cc0682be434aba90b17c5d228fff41cdf86cb3f5ab",
+      "bytes": 155044
+    },
+    "content.js": {
+      "sha256": "95f6487dbae887f9ed07080784e447f1f6ef2a09e7a9c01f109bfe462a9571a1",
+      "bytes": 85430
+    },
+    "curriculum.js": {
+      "sha256": "28b092aefae9dee8aa382c0f35f9802a2edc2f5b8f584e8f476da881a6b15465",
+      "bytes": 35714
+    },
+    "engine.js": {
+      "sha256": "e745340ccb2ee6fc511e6bffaf1ff3eefba104099cc61c62d3a28f008a3264bf",
+      "bytes": 319823
+    },
+    "game.css": {
+      "sha256": "fd19705fea07d8d9b7b28131b934d1f563836a1ada5f6038fe64bafc11fa5fe1",
+      "bytes": 75811
+    },
+    "game.js": {
+      "sha256": "0b135459c83bc53a5406594e9f9dac4a4f9b0f2b63cc8cbaa0691541ccf7c2c5",
+      "bytes": 162709
+    },
+    "icon.svg": {
+      "sha256": "fc08d2f4b01fccecaa9d186fd61e68463e085ce570725ff24777ac0162622d9a",
+      "bytes": 336
+    },
+    "index.html": {
+      "sha256": "f15656474a82ff05d050057a12f17bb7487504d3ce8fe12172308b0783d685e7",
+      "bytes": 45345
+    },
+    "scenes.js": {
+      "sha256": "fc74949bea45a65a2bcfcb99593ad9617a227dbcbd816afc5140a2378e038339",
+      "bytes": 149163
+    }
+  }
+}

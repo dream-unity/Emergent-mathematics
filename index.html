@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101b19">
+  <meta name="theme-color" content="#0b1424">
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="Observe a mathematical world in motion. Arrange its reasoning, understand its relationships, and learn to solve it independently.">
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.a8e7a795b4bc.css">
+  <link rel="stylesheet" href="assets/game.fd19705fea07.css">
   <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
-  <script defer src="assets/content.950a293beea9.js"></script>
+  <script defer src="assets/content.95f6487dbae8.js"></script>
   <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
   <script defer src="assets/content-applied.abe4be316036.js"></script>
   <script defer src="assets/content-further.ca16392bd443.js"></script>
-  <script defer src="assets/curriculum.8490a1caa0d1.js"></script>
-  <script defer src="assets/engine.1df223724099.js"></script>
-  <script defer src="assets/scenes.77ebbe98e4d0.js"></script>
-  <script defer src="assets/game.61f287ed9e5b.js"></script>
+  <script defer src="assets/curriculum.28b092aefae9.js"></script>
+  <script defer src="assets/engine.e745340ccb2e.js"></script>
+  <script defer src="assets/scenes.fc74949bea45.js"></script>
+  <script defer src="assets/game.0b135459c83b.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -42,7 +42,7 @@
         <label class="select-field"><span>Course</span><select id="course-select" aria-label="Course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics · optional</option></select></label>
         <label class="select-field"><span>Subject</span><select id="section-select" aria-label="Syllabus subject"></select></label>
         <label class="select-field"><span>Exercise</span><select id="topic-select" aria-label="Mathematical exercise"><option value="quadratic">Quadratic maxima</option></select></label>
-        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="synthesize">Shape a model to fit</option><option value="proof">Construct a proof</option><option value="synoptic">Multi-part investigation</option><option value="mindseye">Visualise in your mind’s eye</option><option value="solve">Solve without cards</option></select></label>
+        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><optgroup label="Core scaffolded progression"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="solve">Solve without cards</option></optgroup><optgroup label="Deep reasoning studios"><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="synthesize">Shape a model to fit</option><option value="proof">Construct a proof</option><option value="synoptic">Multi-part investigation</option><option value="mindseye">Visualise in your mind’s eye</option></optgroup></select></label>
         <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
       </section>
       <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="due-revisit-btn" class="text-button revisit-shortcut" hidden>Due for revisit</button><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
@@ -59,7 +59,7 @@
           <h2 id="scenario-title">A world of mathematics in motion.</h2>
           <p class="scenario-story" id="scenario-story">Watch what changes. Then build the reasoning that explains it.</p>
           <section class="model-box" aria-labelledby="model-heading">
-            <div class="model-head"><h3 id="model-heading">The model</h3><button type="button" class="text-button model-reveal-toggle" id="toggle-equations-btn" aria-pressed="false">Hide equations · observe first</button></div>
+            <div class="model-head"><h3 id="model-heading">The model</h3><div class="model-head-actions"><button type="button" class="text-button primer-trigger" id="primer-open">Concept primer</button><button type="button" class="text-button model-reveal-toggle" id="toggle-equations-btn" aria-pressed="false">Hide equations · observe first</button></div></div>
             <p id="model-blind-note" class="model-blind-note" hidden>Equations hidden for visual discovery. Scrub the motion or open a visual instrument below, then reveal the model equations when you are ready.</p>
             <ul id="givens"></ul><details class="assumptions-details" id="assumptions-details"><summary>Model assumptions</summary><p id="assumptions" class="model-assumptions"></p></details>
             <details class="normal-reference" id="normal-reference" hidden><summary>Standard normal reference</summary><p>For Z with mean 0 and variance 1, Φ(z) = P(Z ≤ z). Enter your own standardised value or left-tail probability.</p><form id="normal-reference-form"><label><span>Look up</span><select id="normal-reference-mode"><option value="cdf">Left-tail probability Φ(z)</option><option value="upper">Right-tail probability 1 − Φ(z)</option><option value="inverse">z from a left-tail probability</option></select></label><label><span id="normal-reference-label">Standardised value z</span><input id="normal-reference-input" type="text" autocomplete="off" spellcheck="false" placeholder="Enter a value or expression"></label><button type="submit" class="secondary-button">Look up value</button><output id="normal-reference-output" aria-live="polite"></output></form></details>
@@ -114,6 +114,7 @@
           <div class="cards-workspace" id="cards-workspace">
             <div class="bank-section"><div class="list-heading"><h3>Jumbled steps</h3><span id="bank-count">0 available</span></div><div id="step-bank" class="step-bank" role="group" aria-label="Jumbled mathematical steps"></div></div>
             <div class="sequence-section"><div class="list-heading"><h3>Your reasoning</h3><div class="sequence-tools"><span id="sequence-count">0 steps</span><button type="button" class="text-button" id="clear-sequence">Clear</button></div></div><ol id="step-sequence" class="step-sequence" aria-label="Your ordered reasoning"></ol><div id="empty-sequence" class="empty-sequence"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 8h22v24H9zM15 15h10M15 21h10M15 27h6"/></svg><p>Tap a step above to begin.<span>Build a mathematical explanation, one step at a time.</span></p></div></div>
+            <section id="step-principle-box" class="principle-check-box" hidden aria-label="Check why a step holds mathematically"></section>
           </div>
 
           <section id="critique-workspace" class="critique-workspace" hidden aria-label="Spot the flaw in this proposed solution">
@@ -193,13 +194,22 @@
               <span class="eyebrow" id="me-mid-label">3 · Direction of change at the midpoint</span>
               <div id="me-mid-signs" class="prediction-choices" role="radiogroup" aria-label="Predicted rate of change at midpoint"></div>
             </div>
+            <div class="me-card me-streaming-card" id="me-streaming-card" hidden>
+              <span class="eyebrow" id="me-streaming-eyebrow">4 · Mental streaming forecast (optional bonus)</span>
+              <p class="me-prompt" id="me-streaming-prompt"></p>
+              <div id="me-streaming-choices" class="prediction-choices" role="radiogroup" aria-label="Predicted mental streaming perturbation"></div>
+            </div>
             <div id="me-summary" class="critique-repair" hidden></div>
           </section>
 
           <form id="independent-workspace" class="independent-workspace" hidden novalidate>
-            <div class="plan-prompt" aria-label="Planning checklist before calculating">
-              <span class="eyebrow">Plan before calculating</span>
-              <ul><li>Identify the target quantity</li><li>Choose the linking relationship</li><li>Check domain, units &amp; sign</li></ul>
+            <div id="transfer-anchor-banner" class="transfer-anchor-banner" hidden>
+              <span class="eyebrow">Carried forward from your variation test</span>
+              <p id="transfer-anchor-text"></p>
+            </div>
+            <div class="plan-prompt" id="plan-prompt" aria-label="Strategic method planning before calculating">
+              <span class="eyebrow">Plan your strategy before calculating</span>
+              <div id="strategy-picker" class="strategy-picker"></div>
             </div>
             <label class="working-label" for="working-notes">Work out your own method</label><textarea id="working-notes" rows="5" placeholder="Write your reasoning here, or work on paper. Which relationship connects the givens?"></textarea>
             <p class="microcopy">Your written method is for comparison with the worked solution and can be saved to your Notebook; it is not automatically marked.</p>
@@ -223,6 +233,7 @@
               </div>
               <div id="symbolic-preview" class="symbolic-preview" aria-live="off" hidden></div>
               <p id="symbolic-result" class="symbolic-result" role="status" hidden></p>
+              <p id="strategy-recognised" class="strategy-recognised" role="status" hidden></p>
               <ol id="derivation-audit" class="derivation-audit" hidden></ol>
             </div>
             <div id="answer-fields" class="answer-fields"></div>
@@ -239,6 +250,8 @@
                 <button type="button" role="tab" id="tab-steps" class="view-tab active" aria-selected="true">Steps</button>
                 <button type="button" role="tab" id="tab-dag" class="view-tab" aria-selected="false">Dependency map</button>
                 <button type="button" role="tab" id="tab-bridge" class="view-tab" aria-selected="false">Translate</button>
+                <button type="button" role="tab" id="tab-methods" class="view-tab" aria-selected="false">Compare methods</button>
+                <button type="button" role="tab" id="tab-revision" class="view-tab" aria-selected="false">What breaks if…?</button>
               </div>
             </div>
             <div id="solution-steps-panel">
@@ -256,7 +269,26 @@
               <div id="bridge-verdict" class="prediction-verdict" role="status" hidden></div>
               <div class="bridge-actions">
                 <button type="button" class="secondary-button compact-btn" id="bridge-focus-btn">Inspect steepest interval on graph</button>
+                <button type="button" class="quiet-button compact" id="bridge-sketch-btn">Sketch slope / reflection on graph</button>
               </div>
+            </div>
+            <div id="solution-methods-panel" class="methods-panel" hidden>
+              <p class="dag-intro" id="methods-principle"></p>
+              <div id="methods-grid" class="method-compare-grid"></div>
+            </div>
+            <div id="solution-revision-panel" class="revision-panel" hidden>
+              <div class="revision-condition-box">
+                <span class="eyebrow">Dynamic condition shift</span>
+                <h4 id="revision-title">What breaks if the conditions change?</h4>
+                <p id="revision-condition" class="revision-condition"></p>
+                <p id="revision-prompt" class="dag-intro"></p>
+              </div>
+              <div id="revision-steps" class="revision-step-list" role="group" aria-label="Select steps that break under the new condition"></div>
+              <div class="revision-actions">
+                <button type="button" class="secondary-button compact-btn" id="revision-check-btn">Check structural diagnosis</button>
+                <button type="button" class="quiet-button compact" id="revision-reset-btn" hidden>Reset selection</button>
+              </div>
+              <div id="revision-verdict" class="prediction-verdict" role="status" hidden></div>
             </div>
             <section class="method-review" id="method-review" hidden aria-labelledby="method-review-title"><h4 id="method-review-title">Check your written reasoning</h4><p id="method-review-intro"></p><ul id="method-rubric"></ul><div class="review-actions"><button type="button" class="secondary-button" id="method-checked">I checked my method</button><button type="button" class="quiet-button" id="method-revisit">I need to revisit this</button></div><p id="method-review-status" role="status"></p></section>
             <div class="insight-box"><strong>The connection</strong><p id="insight"></p></div>
@@ -336,7 +368,7 @@
     <p class="dialog-intro">Dated working notes, what-if reflections, and key connections you saved from your practice on this device. Export them anytime as a Markdown study portfolio.</p>
     <div class="catalogue-controls">
       <label class="select-field"><span>Search your notes</span><input id="notebook-search" type="search" placeholder="Search by topic, equation, or insight" autocomplete="off"></label>
-      <div class="notebook-export-wrap"><button type="button" class="secondary-button" id="export-notebook-md">Download Markdown portfolio</button></div>
+      <div class="notebook-export-wrap"><button type="button" class="secondary-button" id="export-notebook-md">Download Markdown</button><button type="button" class="secondary-button" id="export-portfolio-html">Export written portfolio (HTML)</button></div>
     </div>
     <div id="notebook-list" class="notebook-list"></div>
     <button type="button" class="primary-button dialog-done" data-close>Return to practice</button>
@@ -355,6 +387,11 @@
       <p class="microcopy">Recurring slip patterns detected across your recent checks. Practising a targeted revisit helps eliminate the habit.</p>
       <div id="diagnostics-list" class="diagnostics-list"></div>
     </section>
+    <section id="habits-panel" class="habits-panel" aria-labelledby="habits-title">
+      <h3 id="habits-title">Mathematical habits &amp; recorded evidence</h3>
+      <p class="microcopy">Honest counts across the six reasoning capacities this game trains. No game score replaces unfamiliar written work.</p>
+      <div id="habits-grid" class="habits-grid"></div>
+    </section>
     <div class="catalogue-controls"><label class="select-field"><span>Show course</span><select id="catalogue-course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics</option></select></label><label class="select-field"><span>Find a subject or skill</span><input id="catalogue-search" type="search" placeholder="For example: integration, matrices, sampling" autocomplete="off"></label></div>
     <div class="progress-overview" id="progress-overview"></div>
     <div class="progress-view-bar">
@@ -372,6 +409,31 @@
     <div class="topic-catalogue" id="topic-catalogue"></div>
     <details class="syllabus-note"><summary>Coverage, prerequisites and what progress means</summary><p>The course map includes Pure Mathematics, Mechanics, Statistics 1 and 2, the AS-only Pure Mathematics 2 component, and all four Further Mathematics components. Each objective links to practice types. Open a subject to inspect those links and your evidence of practice.</p><p>“Practice available” describes the question collection. “Independent answer checked” means a numerical answer was correct without cards or hints. “Repeated independent checks” additionally requires varied questions across separate days and a successful mixed-review check. Written methods and proofs remain self-reviewed, even when their numerical checks are correct.</p><p>These are original learning exercises, not official examination questions. Include unfamiliar written work and complete past papers in your preparation. No game score establishes an examination grade.</p><a href="https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Mathematics 9709 syllabus, 2026–2027</a><br><a href="https://www.cambridgeinternational.org/Images/697357-2026-2027-syllabus.pdf" target="_blank" rel="noopener noreferrer">Official Further Mathematics 9231 syllabus, 2026–2027</a></details>
     <div class="progress-actions"><button type="button" class="secondary-button" id="export-progress">Download my progress</button><button type="button" class="secondary-button" id="export-curriculum">Download syllabus checklist</button><button type="button" class="text-button" id="reset-progress">Reset saved progress</button></div>
+  </dialog>
+
+  <dialog id="primer-dialog" class="wide-dialog" aria-labelledby="primer-title">
+    <div class="dialog-top"><span class="eyebrow" id="primer-eyebrow">Concept primer · on demand</span><button type="button" class="close-button" data-close aria-label="Close concept primer">×</button></div>
+    <h2 id="primer-title">Concept primer</h2>
+    <p class="dialog-intro" id="primer-meaning"></p>
+    <div class="primer-grid">
+      <section class="primer-card">
+        <h3>Key notation</h3>
+        <ul id="primer-notation"></ul>
+      </section>
+      <section class="primer-card">
+        <h3>Domain &amp; conditions</h3>
+        <p id="primer-assumptions"></p>
+      </section>
+    </div>
+    <section class="primer-proto">
+      <span class="eyebrow">Minimal worked prototype</span>
+      <p id="primer-prototype"></p>
+    </section>
+    <section class="primer-trap">
+      <strong>Common trap to avoid</strong>
+      <p id="primer-trap"></p>
+    </section>
+    <button type="button" class="primary-button dialog-done" data-close>Return to scenario</button>
   </dialog>
 
   <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Reset your practice record?</h2><p>This clears only Emergent Mathematics progress on this device. Download it first if you want to keep a copy.</p><div class="primary-actions"><button type="button" class="secondary-button" data-close>Keep progress</button><button type="button" class="primary-button" id="confirm-reset">Reset progress</button></div></dialog>

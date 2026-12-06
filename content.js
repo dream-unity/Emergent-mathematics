@@ -69,10 +69,12 @@
   generators.quadratic = (r,level) => {
     const h0=int(r,1,level===1?4:8), b=int(r,1,level), peak=int(r,2,level+3), u=2*b*peak;
     const h=t=>h0+u*t-b*t*t, max=h(peak), end=(u+Math.sqrt(u*u+4*b*h0))/(2*b);
+    const bTerm = b === 1 ? 't²' : `${b}t²`;
+    const bLin = b === 1 ? 't' : `${b}t`;
     return base('quadratic',pick(r,['The rising light pod','A controlled ascent','The observation capsule']),
       'A guided pod rises, slows, and returns to the ground. Its controller follows the stated height model.',
       'When does the pod reach its maximum height, and how high is it?',
-      [`h(t) = ${h0} + ${u}t − ${b}t²`,`t is time in seconds; h is height in metres.`],
+      [`h(t) = ${h0} + ${u}t − ${bTerm}`,`t is time in seconds; h is height in metres.`],
       'The model applies from t = 0 until the pod reaches the ground. This is controlled motion, not free fall under Earth gravity.',[
         step('differentiate',`h′(t) = ${u} − ${2*b}t`,'Differentiate height to obtain vertical velocity.'),
         step('stationary',`${u} − ${2*b}t = 0`,'At an interior maximum, the vertical velocity is zero.',['differentiate']),
@@ -80,8 +82,8 @@
         step('concavity',`h″(t) = −${2*b} < 0`,'The height graph is concave down throughout the domain, so its stationary point is the maximum.',['differentiate']),
         step('height',`h(${peak}) = ${max} m`,'Substitute the stationary time into the original height function.',['time'])
       ],[
-        distractor('wrong-zero',`${h0} + ${u}t − ${b}t² = 0`,'Setting height to zero finds when the pod reaches the ground, not when it is highest.'),
-        distractor('wrong-rate',`h′(t) = ${u} − ${b}t`,'Differentiating t² produces 2t; the factor 2 is missing.')
+        distractor('wrong-zero',`${h0} + ${u}t − ${bTerm} = 0`,'Setting height to zero finds when the pod reaches the ground, not when it is highest.'),
+        distractor('wrong-rate',`h′(t) = ${u} − ${bLin}`,'Differentiating t² produces 2t; the factor 2 is missing.')
       ],[answer('Time of maximum height',peak,'s'),answer('Maximum height',max,'m')],
       'Find the rate of change of height. What happens to that rate at the highest point?',
       'Height can be positive while velocity is zero. The derivative measures change, not the amount itself.',

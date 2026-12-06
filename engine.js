@@ -921,6 +921,99 @@
     const sec = String(problem.sectionId || '');
     const safeEval = (fn, x) => { try { const v = fn(x); return Number.isFinite(v) ? v : NaN; } catch (_) { return NaN; } };
 
+    // 0. Canonical Vision §8 streaming lab for 9709-6.2 Combinations of Random Variables:
+    // Var(kX) = k²σ² vs Var(X₁ + ... + Xₖ) = kσ² (works on both continuous/discrete distributions and variance graphs)
+    if (sec === '9709-6.2' || /s2-combinations|linear combination|independent cop/i.test(`${problem.topicId || ''} ${problem.title || ''} ${problem.question || ''}`)) {
+      const samples = 60;
+      const dx = xSpan / samples;
+      let area = 0, weighted = 0, weighted2 = 0;
+      for (let i = 0; i <= samples; i++) {
+        const x = xMin + i * dx;
+        const y = safeEval(primary.fn, x);
+        if (Number.isFinite(y) && y >= 0) {
+          const w = (i === 0 || i === samples) ? 0.5 : 1;
+          area += w * y * dx;
+          weighted += w * x * y * dx;
+          weighted2 += w * x * x * y * dx;
+        }
+      }
+      const mu = area > 1e-6 ? weighted / area : midX;
+      const ver = problem.verification || {};
+      const givensText = Array.isArray(problem.givens) ? problem.givens.join(' ') : '';
+      const varMatch = givensText.match(/Var\([^)]*\)\s*=\s*([0-9]+(?:\.[0-9]+)?)/i);
+      const exactVar = Number.isFinite(ver.variance) && ver.variance > 0
+        ? ver.variance
+        : (ver.kind === 'poissonSum' && Number.isFinite(ver.a) && Number.isFinite(ver.b))
+          ? (ver.a + ver.b)
+          : (varMatch ? Number(varMatch[1]) : NaN);
+      const baseVar = Number.isFinite(exactVar) && exactVar > 0
+        ? exactVar
+        : Math.max(0.25, area > 1e-6 ? (weighted2 / area - mu * mu) : (xSpan / 6) ** 2);
+      const baseSd = Math.sqrt(baseVar);
+      const isVarianceGraph = s.kind !== 'distribution' && /variance/i.test(`${s.yLabel || ''} ${primary.label || ''}`);
+      const gauss = (x, m, sd) => Math.exp(-0.5 * ((x - m) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI));
+      const sampleYs = [];
+      for (let i = 0; i <= 20; i++) {
+        const yv = safeEval(primary.fn, xMin + (xSpan * i) / 20);
+        if (Number.isFinite(yv)) sampleYs.push(yv);
+      }
+      const plotCeiling = sampleYs.length ? Math.max(1, ...sampleYs.map(Math.abs)) : 1;
+      const bellScale = s.kind === 'distribution' ? 1 : (plotCeiling * 0.85) / Math.max(1e-6, gauss(mu, mu, baseSd));
+      const fmtV = v => Number.isInteger(v) ? String(v) : v.toFixed(2);
+      return {
+        title: 'Compare scaling one variable (kX) vs summing independent copies (X₁ + … + Xₖ)',
+        prompt: 'Compare doubling one measurement (2X) against adding two independent measurements (X₁ + X₂), each with variance σ². Before testing on the curve, predict how Var(2X) compares with Var(X₁ + X₂).',
+        parameter: { label: 'Multiplier / copies k', unit: '', min: 1, max: 4, step: 1, base: 1, test: 2 },
+        predictionOptions: [
+          { id: 'quad-vs-linear', label: 'Var(kX) = k²σ² grows quadratically (4σ² at k = 2), whereas Var(X₁ + … + Xₖ) = kσ² grows only linearly (2σ²).' },
+          { id: 'both-equal', label: 'Both 2X and X₁ + X₂ have the exact same variance 2σ² because they have the same mean.' },
+          { id: 'both-four', label: 'Both 2X and X₁ + X₂ quadruple the variance to 4σ².' }
+        ],
+        correctPrediction: 'quad-vs-linear',
+        explain: val => {
+          const k = Math.max(1, Math.round(val));
+          const varScaled = baseVar * k * k;
+          const varIndep = baseVar * k;
+          return `For k = ${k} (with σ² = ${fmtV(baseVar)}), scaling ONE variable multiplies its deviation by ${k}, so Var(${k}X) = ${k}²σ² = ${fmtV(varScaled)} (spread ×${k}). Adding ${k} independent copies lets random fluctuations partially cancel, giving Var(X₁ + … + X_${k}) = ${k}σ² = ${fmtV(varIndep)} (spread ×√${k} ≈ ${Math.sqrt(k).toFixed(2)}).`;
+        },
+        evaluate: val => {
+          const k = Math.max(1, Math.round(val));
+          const sqrtK = Math.sqrt(k);
+          const curves = isVarianceGraph
+            ? [
+                { label: `Linear independent sum |a|σ² (at ${k}: ${fmtV(baseVar * k)})`, fn: x => baseVar * Math.abs(x) },
+                { label: `Scaled Var(${k}X) = ${k * k}σ² (${fmtV(baseVar * k * k)})`, fn: () => baseVar * k * k }
+              ]
+            : [
+                {
+                  label: `Sum X₁+…+X_${k} (Var = ${k}σ²)`,
+                  fn: x => {
+                    if (s.params?.discrete || s.kind !== 'distribution') return bellScale * gauss(x, mu, baseSd * sqrtK);
+                    const v = safeEval(primary.fn, mu + (x - mu) / sqrtK);
+                    return Number.isFinite(v) ? v / sqrtK : bellScale * gauss(x, mu, baseSd * sqrtK);
+                  }
+                },
+                {
+                  label: `Scaled ${k}X (Var = ${k * k}σ²)`,
+                  fn: x => {
+                    if (s.params?.discrete || s.kind !== 'distribution') return bellScale * gauss(x, mu, baseSd * k);
+                    const v = safeEval(primary.fn, mu + (x - mu) / k);
+                    return Number.isFinite(v) ? v / k : bellScale * gauss(x, mu, baseSd * k);
+                  }
+                }
+              ];
+          return {
+            curves,
+            metrics: [
+              { label: `Var(${k}X) = ${k}²σ²`, base: fmtV(baseVar), perturbed: fmtV(baseVar * k * k) },
+              { label: `Var(ΣXᵢ) = ${k}σ²`, base: fmtV(baseVar), perturbed: fmtV(baseVar * k) },
+              { label: 'Variance ratio', base: '1.0×', perturbed: `${k}.0× wider for ${k}X` }
+            ]
+          };
+        }
+      };
+    }
+
     // 1. Discrete probability distributions (binomial, Poisson, geometric, discrete tables)
     if (s.kind === 'distribution' && s.params?.discrete) {
       const kLo = Math.ceil(xMin);
@@ -973,6 +1066,7 @@
     }
 
     // 2. Continuous probability densities (normal, continuous RV, sampling, hypothesis tests)
+
     if (s.kind === 'distribution' && !s.params?.discrete) {
       const samples = 60;
       const dx = xSpan / samples;
@@ -1315,6 +1409,80 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Pillar 1B: Geometric Inverse Reflection Sketch Grader (Sketch f⁻¹(x))
+  // Compares a learner's freehand canvas sketch against the reflected curve
+  // {(f(t), t)} across y = x, catching common misconceptions such as tracing
+  // f(x) itself or reflecting across the x-axis (-f(x)) instead of y = x.
+  // ---------------------------------------------------------------------------
+  function gradeInverseSketch(strokePoints, problem) {
+    if (!Array.isArray(strokePoints) || strokePoints.length < 5) {
+      return {
+        ok: false,
+        enoughData: false,
+        score: 0,
+        message: 'Drag smoothly across the graph to sketch the reflection f⁻¹(x) across the dashed line y = x.'
+      };
+    }
+    const s = problem?.scene;
+    const primary = s?.curves?.[0];
+    if (!primary || typeof primary.fn !== 'function') {
+      return { ok: false, enoughData: false, score: 0, message: 'Inverse reflection sketching requires a continuous curve.' };
+    }
+    const xMin = Number.isFinite(s.xMin) ? s.xMin : 0;
+    const xMax = Number.isFinite(s.xMax) ? s.xMax : 10;
+    const span = Math.max(1e-3, xMax - xMin);
+    const mirrorPts = [];
+    const origPts = [];
+    let minCoord = Infinity, maxCoord = -Infinity;
+    for (let i = 0; i <= 48; i++) {
+      const t = xMin + (span * i) / 48;
+      let y;
+      try { y = primary.fn(t); } catch (_) { continue; }
+      if (!Number.isFinite(y)) continue;
+      // Mirror point of (t, y) across y = x is (y, t)
+      mirrorPts.push({ x: y, y: t });
+      origPts.push({ x: t, y });
+      minCoord = Math.min(minCoord, t, y);
+      maxCoord = Math.max(maxCoord, t, y);
+    }
+    if (mirrorPts.length < 6) {
+      return { ok: false, enoughData: false, score: 0, message: 'Could not sample enough valid points on f(x).' };
+    }
+    const scale = Math.max(1e-3, maxCoord - minCoord);
+    const avgDistTo = target => {
+      let sum = 0;
+      for (const pt of strokePoints) {
+        let best = Infinity;
+        for (const tp of target) {
+          const d = Math.hypot((pt.x - tp.x) / scale, (pt.y - tp.y) / scale);
+          if (d < best) best = d;
+        }
+        sum += best;
+      }
+      return sum / strokePoints.length;
+    };
+    const errMirror = avgDistTo(mirrorPts);
+    const errOriginal = avgDistTo(origPts);
+    const score = Math.round(Math.max(0, Math.min(1, 1 - errMirror / 0.24)) * 100);
+    const ok = score >= 62 && errMirror <= errOriginal * 1.05;
+    let message;
+    if (ok) {
+      message = `Strong inverse intuition (${score}% mirror accuracy). Every point (a, b) on f(x) maps cleanly to (b, a) across the line y = x.`;
+    } else if (errOriginal < errMirror * 0.85) {
+      message = `Your sketch stays closer to f(x) itself (${score}% mirror match) than its reflection across y = x. Swap coordinates: each (a, b) on f becomes (b, a) on f⁻¹.`;
+    } else {
+      message = `Partial reflection match (${score}%). Watch where f(x) crosses y = x (fixed points stay on the diagonal) and reflect steep segments into shallow ones.`;
+    }
+    return {
+      ok,
+      enoughData: true,
+      score,
+      meanNormalisedError: Number(errMirror.toFixed(3)),
+      message
+    };
+  }
+
+  // ---------------------------------------------------------------------------
   // Pillar 2: Chained Multi-Step Algebraic Derivation Verifier
   // Audits an ordered sequence of algebraic lines, checking step-to-step logical
   // equivalence, valid calculus transitions (differentiation), and diagnosing
@@ -1547,12 +1715,41 @@
     }
 
     const validCount = steps.filter(st => st.status === 'ok').length;
+    // Detect and celebrate valid alternative mathematical strategies (Manifesto §3)
+    const joined = list.join(' | ');
+    let strategyRecognised = null;
+    if (/\([^)]*[-+][^)]*\)\s*(?:\^2|²)/.test(joined) && (validCount >= 1)) {
+      strategyRecognised = {
+        id: 'completing-the-square',
+        label: 'Completing-the-square strategy recognised',
+        note: 'Valid alternative to differentiation: writing a quadratic in completed-square form exposes its vertex and symmetry directly.'
+      };
+    } else if (/(?:0\.5|1\/2)\s*\*?\s*m?\s*\*?\s*v\s*(?:\^2|²)|mgh|kinetic|potential/i.test(joined) && validCount >= 1) {
+      strategyRecognised = {
+        id: 'energy-balance',
+        label: 'Work–energy conservation method recognised',
+        note: 'Valid alternative to resolving forces & SUVAT: scalar energy accounting avoids intermediate acceleration and time steps.'
+      };
+    } else if (/\bln\s*\(|\blog\s*\(/i.test(joined) && /(?:e\^|exp\()/i.test(`${problem?.givens || ''} ${joined}`) && validCount >= 1) {
+      strategyRecognised = {
+        id: 'log-linearisation',
+        label: 'Log-linearisation method recognised',
+        note: 'Taking logarithms converts multiplicative exponential change into an additive linear relationship.'
+      };
+    } else if (/(?:cos|sin)\s*\([^)]*[-+][^)]*\)/i.test(joined) && validCount >= 1) {
+      strategyRecognised = {
+        id: 'harmonic-r-form',
+        label: 'Harmonic R-form strategy recognised',
+        note: 'Combining a·cos θ + b·sin θ into a single shifted wave R·cos(θ − α) exposes amplitude and phase directly.'
+      };
+    }
+
     const summary = allValid && !hasWarnings
-      ? `All ${steps.length} derivation lines verified cleanly.`
+      ? `All ${steps.length} derivation lines verified cleanly.${strategyRecognised ? ' (' + strategyRecognised.label + '.)' : ''}`
       : allValid && hasWarnings
         ? `${validCount} of ${steps.length} lines verified, with a domain/extraneous-root caution to check.`
         : `Found a break in the derivation chain (${validCount} of ${steps.length} lines verified). Inspect the flagged transition below.`;
-    return { ok: allValid, allValid, hasWarnings, steps, summary };
+    return { ok: allValid, allValid, hasWarnings, steps, summary, strategyRecognised };
   }
 
   // ---------------------------------------------------------------------------
@@ -1740,6 +1937,152 @@
       },
       coincidenceHint: 'For 0 < r < 1 the geometric series genuinely converges to 1/(1 − r) > 0! Test a ratio r > 1 where terms grow instead of shrinking.',
       repairedTheorem: 'The sum-to-infinity formula S∞ = a/(1 − r) holds strictly for |r| < 1. For r ≥ 1, partial sums diverge to +∞ and substituting into 1/(1 − r) is invalid.'
+    },
+    {
+      id: 'ce-variance-scale',
+      sections: ['9709-6.2', '9709-5.4', '9709-5.5', '9231-4.1', '9231-4.5'],
+      groups: ['Statistics'],
+      title: 'Treating variance as a linear operator',
+      claim: '“For a random variable X with Var(X) = 1 and real constants a, b, Var(aX + b) = a·Var(X) + b.”',
+      premise: 'Choose real constants a and b that disprove Var(aX + b) = a·Var(X) + b when Var(X) = 1.',
+      fields: [
+        { id: 'a', label: 'Scale factor a', placeholder: 'e.g. 2' },
+        { id: 'b', label: 'Constant shift b', placeholder: 'e.g. 3' }
+      ],
+      validateDomain: () => null,
+      evaluate: ({ a, b }) => {
+        const lhs = a * a;
+        const rhs = a + b;
+        return { lhs, rhs, lhsLabel: 'True Var(aX + b) = a²·Var(X)', rhsLabel: 'Claimed a·Var(X) + b', holds: closeEnough(lhs, rhs, 1e-6) };
+      },
+      coincidenceHint: 'When a² = a + b (for instance a = 1, b = 0 or a = 0, b = 0), the wrong formula happens to match numerically! Try a = 2, b = 3.',
+      repairedTheorem: 'Adding a constant b shifts every outcome equally without changing spread, while scaling by a multiplies squared deviations by a²: Var(aX + b) = a²·Var(X).'
+    },
+    {
+      id: 'ce-composition-commute',
+      sections: ['9709-1.2', '9709-2.1', '9709-3.1', '9231-1.2'],
+      groups: ['Pure'],
+      title: 'Assuming function composition commutes',
+      claim: '“For f(x) = 2x + 1 and g(x) = x² + 3, composition order does not matter: f(g(x)) = g(f(x)) for all real x.”',
+      premise: 'Choose a real input x where f(g(x)) ≠ g(f(x)), disproving commutativity of composition.',
+      fields: [
+        { id: 'x', label: 'Input x', placeholder: 'e.g. 2' }
+      ],
+      validateDomain: () => null,
+      evaluate: ({ x }) => {
+        const fg = 2 * (x * x + 3) + 1;
+        const gf = (2 * x + 1) * (2 * x + 1) + 3;
+        return { lhs: fg, rhs: gf, lhsLabel: 'f(g(x)) = 2(x² + 3) + 1', rhsLabel: 'g(f(x)) = (2x + 1)² + 3', holds: closeEnough(fg, gf, 1e-6) };
+      },
+      coincidenceHint: 'At that specific x-value the two parabolas happen to intersect! Try a simple integer like x = 2 (where f(g(2)) = 15 vs g(f(2)) = 28).',
+      repairedTheorem: 'Function composition applies transformations sequentially from inside out, so f(g(x)) = 2x² + 7 and g(f(x)) = 4x² + 4x + 4 are distinct functions in general.'
+    },
+    {
+      id: 'ce-matrix-det-sum',
+      sections: ['9231-2.2', '9709-3.7'],
+      groups: ['Pure'],
+      title: 'Assuming determinants distribute over matrix addition: det(A + B) = det(A) + det(B)',
+      claim: '“For 2×2 scalar matrices A = [[a, 0], [0, a]] and B = [[b, 0], [0, b]], det(A + B) equals det(A) + det(B).”',
+      premise: 'Choose real values a and b where det(A + B) = (a + b)² differs from det(A) + det(B) = a² + b².',
+      fields: [
+        { id: 'a', label: 'Scale entry a in A', placeholder: 'e.g. 2' },
+        { id: 'b', label: 'Scale entry b in B', placeholder: 'e.g. 3' }
+      ],
+      validateDomain: () => null,
+      evaluate: ({ a, b }) => ({
+        lhs: (a + b) * (a + b),
+        rhs: a * a + b * b,
+        lhsLabel: 'True det(A + B) = (a + b)²',
+        rhsLabel: 'Claimed det(A) + det(B) = a² + b²',
+        holds: closeEnough((a + b) * (a + b), a * a + b * b, 1e-6)
+      }),
+      coincidenceHint: 'When a = 0 or b = 0, one matrix is the zero matrix so both sides match! Try a = 2, b = 3.',
+      repairedTheorem: 'Determinants are multiplicative — det(AB) = det(A)·det(B) — NEVER additive: det(A + B) = (a + b)² = a² + 2ab + b² ≠ a² + b² whenever ab ≠ 0.'
+    },
+    {
+      id: 'ce-pvalue-null',
+      sections: ['9709-6.4', '9709-6.5', '9231-4.2', '9231-4.3'],
+      groups: ['Statistics'],
+      title: 'Confusing sample size effect on standard error (SE = σ/n instead of σ/√n)',
+      claim: '“Taking a sample of size n > 1 from a population with σ = 12 reduces the standard error of the sample mean X̄ to SE = σ / n.”',
+      premise: 'Choose an integer sample size n ≥ 2 where the true standard error σ/√n differs from σ/n.',
+      fields: [
+        { id: 'n', label: 'Sample size n (integer ≥ 2)', placeholder: 'e.g. 4' }
+      ],
+      validateDomain: ({ n }) => (n < 2 || !Number.isInteger(n) ? 'Sample size n must be an integer ≥ 2.' : null),
+      evaluate: ({ n }) => ({
+        lhs: 12 / Math.sqrt(n),
+        rhs: 12 / n,
+        lhsLabel: 'True SE = 12 / √n',
+        rhsLabel: 'Claimed 12 / n',
+        holds: closeEnough(12 / Math.sqrt(n), 12 / n, 1e-6)
+      }),
+      coincidenceHint: 'Only at n = 1 does √n equal n! For any integer n ≥ 2 (such as n = 4), SE halves to 6 rather than quartering to 3.',
+      repairedTheorem: 'Because Var(X̄) = σ² / n, taking the square root gives SE(X̄) = σ / √n: quadrupling sample size n halves the standard error.'
+    },
+    {
+      id: 'ce-polar-area-linear',
+      sections: ['9231-1.4', '9709-1.4'],
+      groups: ['Pure'],
+      title: 'Forgetting the r² factor in polar sector area',
+      claim: '“A circular sector of constant radius r > 0 and central angle θ > 0 radians has area A = ½·r·θ.”',
+      premise: 'Choose radius r > 0 and angle θ > 0 (radians) where true sector area ½r²θ differs from ½rθ.',
+      fields: [
+        { id: 'r', label: 'Radius r (> 0)', placeholder: 'e.g. 3' },
+        { id: 't', label: 'Angle θ in radians (> 0)', placeholder: 'e.g. 2' }
+      ],
+      validateDomain: ({ r, t }) => (r <= 0 || t <= 0 ? 'Both radius r and angle θ must be strictly positive.' : null),
+      evaluate: ({ r, t }) => ({
+        lhs: 0.5 * r * r * t,
+        rhs: 0.5 * r * t,
+        lhsLabel: 'True polar area ½r²θ',
+        rhsLabel: 'Claimed ½rθ',
+        holds: closeEnough(0.5 * r * r * t, 0.5 * r * t, 1e-6)
+      }),
+      coincidenceHint: 'When r = 1, r² equals r numerically (ignoring units)! Choose any radius r ≠ 1, such as r = 3, θ = 2.',
+      repairedTheorem: 'Area scales with length squared (L²): each thin polar wedge has area ½r² dθ, so total polar area is ½∫r² dθ, not ½∫r dθ.'
+    },
+    {
+      id: 'ce-restitution-ke',
+      sections: ['9709-4.3', '9231-3.6'],
+      groups: ['Mechanics'],
+      title: 'Assuming kinetic energy is conserved in an inelastic impact (e < 1)',
+      claim: '“When a 2 kg mass moving at speed u > 0 hits an identical stationary 2 kg mass and sticks (e = 0), total kinetic energy after impact equals initial kinetic energy ½(2)u².”',
+      premise: 'Choose an impact speed u > 0 to compare post-collision KE = ½(4)(u/2)² against initial KE = u².',
+      fields: [
+        { id: 'u', label: 'Initial approach speed u (m/s, > 0)', placeholder: 'e.g. 4' }
+      ],
+      validateDomain: ({ u }) => (u <= 0 ? 'Approach speed u must be strictly positive.' : null),
+      evaluate: ({ u }) => ({
+        lhs: 0.5 * 4 * (u / 2) * (u / 2),
+        rhs: 0.5 * 2 * u * u,
+        lhsLabel: 'Final KE = ½(4)(u/2)²',
+        rhsLabel: 'Initial KE = ½(2)u²',
+        holds: closeEnough(0.5 * u * u, u * u, 1e-6)
+      }),
+      coincidenceHint: 'Any nonzero approach speed u > 0 (such as u = 4 m/s) loses exactly half the initial kinetic energy to heat/deformation.',
+      repairedTheorem: 'Momentum is conserved in an isolated collision (giving v = u/2), but kinetic energy is conserved ONLY when the coefficient of restitution e = 1.'
+    },
+    {
+      id: 'ce-de-moivre-power',
+      sections: ['9231-2.5', '9709-3.9'],
+      groups: ['Pure'],
+      title: 'Distributing an exponent across cos θ + i sin θ',
+      claim: '“For z = cos θ + i sin θ, squaring gives Re(z²) = cos²θ rather than cos(2θ).”',
+      premise: 'Choose an angle θ (in radians) where true Re(z²) = cos(2θ) differs from cos²θ.',
+      fields: [
+        { id: 't', label: 'Angle θ (radians)', placeholder: 'e.g. 1' }
+      ],
+      validateDomain: () => null,
+      evaluate: ({ t }) => ({
+        lhs: Math.cos(2 * t),
+        rhs: Math.cos(t) * Math.cos(t),
+        lhsLabel: 'True Re(z²) = cos(2θ)',
+        rhsLabel: 'Claimed cos²θ',
+        holds: closeEnough(Math.cos(2 * t), Math.cos(t) * Math.cos(t), 1e-6)
+      }),
+      coincidenceHint: 'At θ = 0 or π, sin θ = 0 so the −sin²θ term vanishes! Try θ = 1 (or π/4 ≈ 0.785).',
+      repairedTheorem: 'By De Moivre’s Theorem, (cos θ + i sin θ)ⁿ = cos(nθ) + i sin(nθ). Expanding (cos θ + i sin θ)² gives (cos²θ − sin²θ) + i(2 sin θ cos θ) = cos(2θ) + i sin(2θ).'
     }
   ];
 
@@ -1940,6 +2283,109 @@
     const group = String(problem?.group || (s?.kind === 'distribution' ? 'Statistics' : s?.kind === 'force' ? 'Mechanics' : 'Pure'));
     const rand = rng(hashSeed(seed) ^ 0x62a1d7);
     const pick = arr => arr[Math.floor(rand() * arr.length)];
+
+    // 0a. Projectile Trajectory Clearance & Range Synthesis (9709-4.2, 9231-3.1)
+    if (/(?:9709-4\.2|9231-3\.1)/.test(sec) || /projectile/i.test(`${problem?.topicId || ''} ${problem?.title || ''}`)) {
+      const g = 10;
+      const uTarget = pick([16, 20]);
+      const degTarget = pick([30, 45, 60]);
+      const radT = (degTarget * Math.PI) / 180;
+      const rangeTarget = Number(((uTarget * uTarget * Math.sin(2 * radT)) / g).toFixed(1));
+      const apexTarget = Number(((uTarget * Math.sin(radT)) ** 2 / (2 * g)).toFixed(1));
+      return {
+        id: 'inv-projectile',
+        kind: 'curve-fit',
+        title: 'Synthesise a projectile launch (u, θ) to hit target range and apex',
+        prompt: `Using g = 10 m/s², choose launch speed u and angle θ so the parabolic flight reaches apex height ≈ ${apexTarget} m and lands at range R ≈ ${rangeTarget} m.`,
+        domain: { xMin: 0, xMax: Math.max(45, rangeTarget + 8), yMin: 0, yMax: Math.max(18, apexTarget + 5) },
+        params: [
+          { id: 'u', label: 'Launch speed u', unit: 'm/s', min: 10, max: 26, step: 2, initial: 14 },
+          { id: 'deg', label: 'Launch angle θ', unit: '°', min: 15, max: 75, step: 5, initial: degTarget === 45 ? 25 : 45 }
+        ],
+        targetSolution: { u: uTarget, deg: degTarget },
+        formulaText: v => `y(x) = x·tan(${v.deg}°) − 5x² / (${v.u}·cos(${v.deg}°))²`,
+        evaluateCurve: v => {
+          const rad = (v.deg * Math.PI) / 180;
+          const vx = v.u * Math.cos(rad);
+          const vy = v.u * Math.sin(rad);
+          return x => x * (vy / vx) - (g * x * x) / (2 * vx * vx);
+        },
+        targetPins: [
+          { x: rangeTarget / 2, y: apexTarget, label: `Apex (${(rangeTarget / 2).toFixed(1)}, ${apexTarget})` },
+          { x: rangeTarget, y: 0, label: `Range ${rangeTarget} m` }
+        ],
+        constraints: [
+          {
+            id: 'apex',
+            label: `Reach peak height H = u²sin²θ / (2g) ≈ ${apexTarget} m (±1.2 m)`,
+            evaluate: v => {
+              const rad = (v.deg * Math.PI) / 180;
+              const h = (v.u * Math.sin(rad)) ** 2 / (2 * g);
+              return { met: Math.abs(h - apexTarget) <= 1.2, actual: `${h.toFixed(1)} m`, target: `${apexTarget} m` };
+            }
+          },
+          {
+            id: 'range',
+            label: `Land at horizontal range R = u²sin(2θ) / g ≈ ${rangeTarget} m (±2.2 m)`,
+            evaluate: v => {
+              const rad = (v.deg * Math.PI) / 180;
+              const r = (v.u * v.u * Math.sin(2 * rad)) / g;
+              return { met: Math.abs(r - rangeTarget) <= 2.2, actual: `${r.toFixed(1)} m`, target: `${rangeTarget} m` };
+            }
+          }
+        ],
+        insight: `Complementary angles (θ and 90° − θ) share the same range R = u²sin(2θ)/g, so specifying BOTH apex height H and range R breaks the symmetry and uniquely fixes u = ${uTarget} m/s, θ = ${degTarget}°.`
+      };
+    }
+
+    // 0b. Hypothesis Test & Sampling Precision Synthesis (9709-6.4, 6.5, 9231-4.2, 4.3)
+    if (/(?:9709-6\.[45]|9231-4\.[23])/.test(sec)) {
+      const popSd = 12;
+      const nTarget = pick([16, 36]);
+      const seTarget = Number((popSd / Math.sqrt(nTarget)).toFixed(2));
+      const mu0 = 50;
+      const critTarget = Number((mu0 + 1.96 * seTarget).toFixed(2));
+      return {
+        id: 'inv-sampling',
+        kind: 'curve-fit',
+        title: 'Synthesise a sampling design (n, cutoff c) for target precision',
+        prompt: `For population σ = ${popSd} and H₀: μ = ${mu0}, tune sample size n and upper critical cutoff c so the sample-mean distribution achieves SE = ${seTarget} and upper-tail significance α ≈ 2.5% (z ≈ 1.96).`,
+        domain: { xMin: mu0 - 16, xMax: mu0 + 16, yMin: 0, yMax: 0.35 },
+        params: [
+          { id: 'n', label: 'Sample size n', unit: '', min: 4, max: 64, step: 4, initial: 8 },
+          { id: 'c', label: 'Upper critical cutoff c', unit: '', min: 51, max: 62, step: 0.5, initial: 58 }
+        ],
+        targetSolution: { n: nTarget, c: Math.round(critTarget * 2) / 2 },
+        formulaText: v => `X̄ ~ N(${mu0}, ${(popSd * popSd / v.n).toFixed(1)}), SE = ${(popSd / Math.sqrt(v.n)).toFixed(2)}, reject if X̄ > ${v.c.toFixed(1)}`,
+        evaluateCurve: v => {
+          const se = popSd / Math.sqrt(v.n);
+          return x => Math.exp(-0.5 * ((x - mu0) / se) ** 2) / (se * Math.sqrt(2 * Math.PI));
+        },
+        targetPins: [
+          { x: critTarget, y: 0.02, label: `c ≈ ${critTarget}` }
+        ],
+        constraints: [
+          {
+            id: 'se',
+            label: `Achieve standard error SE = 12/√n = ${seTarget} (±0.15)`,
+            evaluate: v => {
+              const se = popSd / Math.sqrt(v.n);
+              return { met: Math.abs(se - seTarget) <= 0.15, actual: `SE = ${se.toFixed(2)}`, target: String(seTarget) };
+            }
+          },
+          {
+            id: 'alpha',
+            label: `Keep upper-tail Type I error α = P(X̄ > c | H₀) in [0.015, 0.038]`,
+            evaluate: v => {
+              const se = popSd / Math.sqrt(v.n);
+              const alpha = 1 - normalCdfApprox((v.c - mu0) / se);
+              return { met: alpha >= 0.015 && alpha <= 0.038, actual: `α = ${(alpha * 100).toFixed(1)}%`, target: '~2.5%' };
+            }
+          }
+        ],
+        insight: `Increasing sample size n compresses X̄ around μ = ${mu0} at rate 1/√n, pulling the 2.5% critical boundary closer to the null mean without increasing Type I error.`
+      };
+    }
 
     // 1. Mechanics: Force-Polygon Equilibrium (direct canvas dragging + sliders)
     if (group === 'Mechanics' || s?.kind === 'force' || /^9709-4\.|^9231-3\./.test(sec)) {
@@ -2162,7 +2608,55 @@
       };
     }
 
-    // 6. Default Pure (Quadratics, Functions, Algebra, Series): Completed-Square Arch Synthesis
+    // 6. Exponential & Differential Equation Asymptote / Half-Life Synthesis (9709-2.2, 3.2, 3.8, 9231-2.6)
+    if (/(?:9709-(?:2\.2|3\.2|3\.8)|9231-2\.6)/.test(sec) || /exponential|decay|cooling|differential/i.test(`${problem?.topicId || ''} ${problem?.title || ''}`)) {
+      const cTarget = pick([2, 4, 5]);
+      const aTarget = pick([8, 12, 16]);
+      const kTarget = pick([0.5, 0.7, 1.0]);
+      const y0Target = aTarget + cTarget;
+      const y2Target = Number((aTarget * Math.exp(-kTarget * 2) + cTarget).toFixed(2));
+      return {
+        id: 'inv-exponential',
+        kind: 'curve-fit',
+        title: 'Synthesise an exponential cooling/decay law to match observations',
+        prompt: `Tune y(t) = A·e^(−kt) + C so the system starts at y(0) = ${y0Target}, passes through y(2) = ${y2Target}, and settles onto horizontal asymptote C = ${cTarget}.`,
+        domain: { xMin: 0, xMax: 6, yMin: 0, yMax: y0Target + 4 },
+        params: [
+          { id: 'A', label: 'Initial excess amplitude A', unit: '', min: 2, max: 20, step: 2, initial: 6 },
+          { id: 'k', label: 'Decay rate constant k', unit: '', min: 0.2, max: 1.4, step: 0.1, initial: 0.3 },
+          { id: 'C', label: 'Asymptote baseline C', unit: '', min: 0, max: 10, step: 1, initial: 1 }
+        ],
+        formulaText: v => `y(t) = ${v.A}·e^(−${v.k.toFixed(1)}t) + ${v.C}`,
+        evaluateCurve: v => t => v.A * Math.exp(-v.k * t) + v.C,
+        targetPins: [
+          { x: 0, y: y0Target, label: `y(0) = ${y0Target}` },
+          { x: 2, y: y2Target, label: `y(2) = ${y2Target}` }
+        ],
+        constraints: [
+          {
+            id: 'asymptote',
+            label: `Match long-run equilibrium asymptote C = ${cTarget}`,
+            evaluate: v => ({ met: Math.abs(v.C - cTarget) <= 0.1, actual: `C = ${v.C}`, target: String(cTarget) })
+          },
+          {
+            id: 'start',
+            label: `Match initial reading y(0) = A + C = ${y0Target}`,
+            evaluate: v => ({ met: Math.abs((v.A + v.C) - y0Target) <= 0.2, actual: `y(0) = ${v.A + v.C}`, target: String(y0Target) })
+          },
+          {
+            id: 'mid',
+            label: `Match t = 2 reading y(2) = ${y2Target} (±0.45)`,
+            evaluate: v => {
+              const y2 = v.A * Math.exp(-v.k * 2) + v.C;
+              return { met: Math.abs(y2 - y2Target) <= 0.45, actual: `y(2) = ${y2.toFixed(2)}`, target: String(y2Target) };
+            }
+          }
+        ],
+        insight: `The asymptote C = ${cTarget} fixes the constant baseline, initial value y(0) = A + C fixes A = ${aTarget}, and the ratio (y(2) − C)/A = e^(−2k) uniquely determines decay constant k = ${kTarget}.`
+      };
+    }
+
+    // 9. Default Pure (Quadratics, Functions, Algebra, Series): Completed-Square Arch Synthesis
     const hTarget = pick([2, 3, 4]);
     const kTarget = pick([6, 8, 9]);
     const aTarget = pick([-0.5, -1]);
@@ -2503,6 +2997,178 @@
         }
       ],
       qedSummary: 'Linearity of expectation turns E[(X − μ)²] into E(X²) − 2μ² + μ² = E(X²) − μ² cleanly.'
+    },
+    {
+      id: 'proof-induction-divisibility',
+      sections: ['9231-1.7', '9231-1.1', '9709-1.6'],
+      groups: ['Pure'],
+      architecture: 'Mathematical Induction · Divisibility',
+      title: 'Divisibility Proof by Induction: 7ⁿ − 1 is divisible by 6',
+      claim: 'Prove by mathematical induction that 7ⁿ − 1 is divisible by 6 for every integer n ≥ 1.',
+      slots: [
+        {
+          id: 'base',
+          role: '1. Base Case (n = 1)',
+          options: [
+            { id: 'ok', text: 'When n = 1, 7¹ − 1 = 6 = 6(1), which is divisible by 6.' },
+            { id: 'err-base', text: 'Assume 7ⁿ − 1 is divisible by 6 for all n and skip checking n = 1.', errorCode: 'base-case-skip', feedback: 'Skipping the base case leaves the induction chain unanchored — you can prove false statements like “7ⁿ + 1 is divisible by 6” without a base case!' }
+          ]
+        },
+        {
+          id: 'hyp',
+          role: '2. Inductive Hypothesis',
+          options: [
+            { id: 'ok', text: 'Assume that for some integer k ≥ 1, 7ᵏ − 1 = 6m for an integer m.' },
+            { id: 'err-circ', text: 'Assume 7ᵏ⁺¹ − 1 is already divisible by 6.', errorCode: 'circular-proof', feedback: 'Circular reasoning! You may only assume the statement at n = k, not at n = k + 1.' }
+          ]
+        },
+        {
+          id: 'step',
+          role: '3. Inductive Step (k → k + 1)',
+          options: [
+            { id: 'ok', text: '7ᵏ⁺¹ − 1 = 7(7ᵏ) − 1 = 7(6m + 1) − 1 = 42m + 6 = 6(7m + 1), which is a multiple of 6.' },
+            { id: 'err-gap', text: '7ᵏ⁺¹ − 1 = (7ᵏ − 1) + 7, which is divisible by 6.', errorCode: 'logic-gap', feedback: 'Algebraic break: 7ᵏ⁺¹ − 1 is NOT (7ᵏ − 1) + 7 (nor is 7 divisible by 6). Substitute 7ᵏ = 6m + 1 cleanly.' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'Since the base case n = 1 holds and truth at k implies truth at k + 1, 6 divides 7ⁿ − 1 for all integers n ≥ 1 by induction. Q.E.D.' },
+            { id: 'err-weak', text: 'Therefore it works for n = 1, 2, 3, so it probably holds for all n.', errorCode: 'logic-gap', feedback: 'Examples never constitute a proof for all integers; invoke the Principle of Mathematical Induction explicitly.' }
+          ]
+        }
+      ],
+      qedSummary: 'Rewriting 7ᵏ = 6m + 1 connects the inductive hypothesis directly to 7ᵏ⁺¹ − 1 = 6(7m + 1).'
+    },
+    {
+      id: 'proof-de-moivre-triple',
+      sections: ['9231-2.5', '9709-3.9', '9709-3.3'],
+      groups: ['Pure'],
+      architecture: 'De Moivre & Binomial Expansion Proof',
+      title: 'Triple-Angle Identity cos(3θ) = 4cos³θ − 3cos θ',
+      claim: 'Use De Moivre’s Theorem to prove that cos(3θ) = 4cos³θ − 3cos θ for all real θ.',
+      slots: [
+        {
+          id: 'dm',
+          role: '1. Invoke De Moivre’s Theorem',
+          options: [
+            { id: 'ok', text: 'By De Moivre’s Theorem, cos(3θ) + i sin(3θ) = (cos θ + i sin θ)³.' },
+            { id: 'err-gap', text: 'Write cos(3θ) + i sin(3θ) = cos³θ + i sin³θ.', errorCode: 'logic-gap', feedback: 'Powers do not distribute over addition: expand the binomial cube (cos θ + i sin θ)³ with coefficients 1, 3, 3, 1.' }
+          ]
+        },
+        {
+          id: 'expand',
+          role: '2. Binomial Expansion & i² = −1',
+          options: [
+            { id: 'ok', text: 'Expand: cos³θ + 3i cos²θ sin θ − 3 cos θ sin²θ − i sin³θ.' },
+            { id: 'err-sign', text: 'Expand: cos³θ + 3i cos²θ sin θ + 3 cos θ sin²θ + i sin³θ.', errorCode: 'logic-gap', feedback: 'Check powers of i: i² = −1 and i³ = −i, so both the 3rd and 4th terms carry minus signs!' }
+          ]
+        },
+        {
+          id: 'real',
+          role: '3. Equate Real Parts & Replace sin²θ',
+          options: [
+            { id: 'ok', text: 'Equating real parts gives cos(3θ) = cos³θ − 3 cos θ (1 − cos²θ) = 4cos³θ − 3cos θ.' },
+            { id: 'err-circ', text: 'Assume cos(3θ) = 4cos³θ − 3cos θ to simplify the real part.', errorCode: 'circular-proof', feedback: 'Circular reasoning! Replace sin²θ with 1 − cos²θ directly.' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'Hence cos(3θ) = 4cos³θ − 3cos θ for every real angle θ. Q.E.D.' },
+            { id: 'err-weak', text: 'Hence the identity holds only for acute angles 0 < θ < π/2.', errorCode: 'logic-gap', feedback: 'De Moivre’s Theorem and sin²θ + cos²θ = 1 hold for ALL real θ.' }
+          ]
+        }
+      ],
+      qedSummary: 'Separating real and imaginary parts of (cos θ + i sin θ)³ generates exact multiple-angle identities automatically.'
+    },
+    {
+      id: 'proof-work-energy-variable',
+      sections: ['9231-3.5', '9709-4.5', '9231-3.4'],
+      groups: ['Mechanics'],
+      architecture: 'Calculus Proof in Variable-Force Mechanics',
+      title: 'Work–Energy Theorem for a Variable Force F(x)',
+      claim: 'Prove from F(x) = m·a that ∫_{x₁}^{x₂} F(x) dx = ½mv₂² − ½mv₁² for motion along a straight line.',
+      slots: [
+        {
+          id: 'chain',
+          role: '1. Rewrite Acceleration via Chain Rule',
+          options: [
+            { id: 'ok', text: 'Since a = dv/dt = (dv/dx)(dx/dt) = v·(dv/dx), Newton’s 2nd law gives F(x) = m·v·(dv/dx).' },
+            { id: 'err-gap', text: 'Assume acceleration a is constant so v² = u² + 2ax.', errorCode: 'logic-gap', feedback: 'SUVAT requires constant acceleration! Here F(x) varies with position, so you must use a = v·(dv/dx).' }
+          ]
+        },
+        {
+          id: 'integrate',
+          role: '2. Integrate Both Sides with Respect to x',
+          options: [
+            { id: 'ok', text: 'Integrate from x₁ to x₂: ∫_{x₁}^{x₂} F(x) dx = ∫_{v₁}^{v₂} m·v dv.' },
+            { id: 'err-circ', text: 'Set ∫F(x) dx = ½mv² directly by definition of work.', errorCode: 'circular-proof', feedback: 'Circular reasoning! Carry out the change of variables (dv/dx) dx = dv.' }
+          ]
+        },
+        {
+          id: 'eval',
+          role: '3. Evaluate the Antiderivative',
+          options: [
+            { id: 'ok', text: 'Evaluate [½mv²]_{v₁}^{v₂} = ½mv₂² − ½mv₁².' },
+            { id: 'err-gap2', text: 'Evaluate [mv]_{v₁}^{v₂} = m(v₂ − v₁).', errorCode: 'logic-gap', feedback: 'The antiderivative of v with respect to v is ½v², not v (momentum comes from ∫F dt, not ∫F dx).' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'Therefore net work done by a variable force F(x) equals the change in kinetic energy ΔKE. Q.E.D.' },
+            { id: 'err-weak', text: 'Therefore kinetic energy is always constant.', errorCode: 'logic-gap', feedback: 'Kinetic energy changes by exactly the net work done ∫F(x) dx.' }
+          ]
+        }
+      ],
+      qedSummary: 'Writing a = v(dv/dx) proves the Work–Energy Theorem for ANY variable force law F(x), not just constant forces.'
+    },
+    {
+      id: 'proof-pgf-mean',
+      sections: ['9231-4.5', '9709-5.4'],
+      groups: ['Statistics'],
+      architecture: 'Generating Function Derivation',
+      title: 'Mean from a Probability Generating Function: G′(1) = E(X)',
+      claim: 'For a discrete random variable X with PGF G(t) = Σ P(X = k)·tᵏ, prove that G′(1) = E(X).',
+      slots: [
+        {
+          id: 'diff',
+          role: '1. Differentiate Term by Term',
+          options: [
+            { id: 'ok', text: 'Differentiate with respect to t: G′(t) = Σ k·P(X = k)·tᵏ⁻¹ (the k = 0 constant term differentiates to 0).' },
+            { id: 'err-gap', text: 'Differentiate with respect to k to obtain G′(t) = Σ P(X = k)·tᵏ ln(t).', errorCode: 'logic-gap', feedback: 't is the dummy variable of the generating function, while k is the integer index — differentiate with respect to t!' }
+          ]
+        },
+        {
+          id: 'sub',
+          role: '2. Evaluate at t = 1',
+          options: [
+            { id: 'ok', text: 'Substitute t = 1 (so 1ᵏ⁻¹ = 1 for every k ≥ 1): G′(1) = Σ k·P(X = k).' },
+            { id: 'err-zero', text: 'Substitute t = 0 to isolate the mean.', errorCode: 'logic-gap', feedback: 'G′(0) returns only P(X = 1), dropping every higher outcome k ≥ 2. Evaluating at t = 1 weights every k equally.' }
+          ]
+        },
+        {
+          id: 'id',
+          role: '3. Identify the Expectation Sum',
+          options: [
+            { id: 'ok', text: 'By definition of expectation for a discrete random variable, Σ k·P(X = k) = E(X).' },
+            { id: 'err-circ', text: 'Assume G′(1) = E(X) because G(1) = 1.', errorCode: 'circular-proof', feedback: 'G(1) = 1 only confirms total probability is 1; link Σ k·P(X = k) explicitly to E(X).' }
+          ]
+        },
+        {
+          id: 'close',
+          role: '4. Formal Conclusion',
+          options: [
+            { id: 'ok', text: 'Hence G′(1) = E(X) (whenever the series converges at t = 1). Q.E.D.' },
+            { id: 'err-weak', text: 'Hence G″(1) = Var(X) directly.', errorCode: 'logic-gap', feedback: 'Watch carefully: G″(1) = E[X(X − 1)], so Var(X) = G″(1) + G′(1) − [G′(1)]²!' }
+          ]
+        }
+      ],
+      qedSummary: 'Differentiating G(t) = Σ P(X = k)tᵏ pulls down the factor k, and setting t = 1 turns every tᵏ⁻¹ into 1 to reveal E(X).'
     }
   ];
 
@@ -2884,13 +3550,149 @@
 
   // ---------------------------------------------------------------------------
   // Pillar D: Linked Multi-Part (a) -> (b) -> (c) Synoptic Investigations
-  // with genuine Error-Carried-Forward (ECF) method-mark evaluation.
+  // with genuine Error-Carried-Forward (ECF) method-mark evaluation and
+  // synchronised visual specs for the live canvas.
   // ---------------------------------------------------------------------------
   function buildSynopticInvestigation(problem, seed = 1) {
     const rand = rng(hashSeed(seed) ^ 0x4a7b2c);
     const pick = arr => arr[Math.floor(rand() * arr.length)];
     const sec = String(problem?.sectionId || problem?.section || '');
     const group = String(problem?.group || (problem?.scene?.kind === 'distribution' ? 'Statistics' : problem?.scene?.kind === 'force' ? 'Mechanics' : 'Pure'));
+
+    // 0a. Projectile Motion & Restitution Bounce Shift (9709-4.2, 9231-3.1, 9231-3.6)
+    if (/(?:9709-4\.2|9231-3\.[16])/.test(sec) || /projectile|restitution/i.test(`${problem?.topicId || ''} ${problem?.title || ''}`)) {
+      const g = 10;
+      const vx = pick([12, 15]);
+      const vy = pick([10, 20]);
+      const tFlight = Number(((2 * vy) / g).toFixed(2));
+      const range = Number((vx * tFlight).toFixed(2));
+      const e = 0.5;
+      const rangeBounce2 = Number((range * e).toFixed(2));
+      return {
+        id: 'syn-projectile-mechanics',
+        title: 'Linked projectile flight & restitution bounce investigation',
+        context: `A ball launches from level ground with velocity components vₓ = ${vx} m/s and vᵧ = ${vy} m/s (take g = 10 m/s²).`,
+        givens: [
+          `vₓ = ${vx} m/s,  vᵧ = ${vy} m/s,  g = 10 m/s²`,
+          `No air resistance; smooth horizontal ground`
+        ],
+        assumptions: 'Constant vertical acceleration −g and constant horizontal velocity vₓ.',
+        visual: {
+          kind: 'synoptic-curve',
+          title: `First trajectory arc (range ${range} m)`,
+          xLabel: 'Horizontal x (m)',
+          yLabel: 'Height y (m)',
+          xMin: 0,
+          xMax: range * 1.05,
+          yMin: 0,
+          yMax: ((vy * vy) / (2 * g)) * 1.15,
+          fn: x => (vy / vx) * x - (g * x * x) / (2 * vx * vx),
+          markerX: range / 2,
+          markerY: (vy * vy) / (2 * g),
+          markerLabel: `Apex (${(range / 2).toFixed(1)}, ${((vy * vy) / (2 * g)).toFixed(1)})`
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Find the total time of flight T until the ball returns to y = 0.`,
+            unit: 's',
+            precision: 2,
+            exactValue: tFlight,
+            hint: `Solve ${vy}t − 5t² = 0 for t > 0 ⇒ T = 2vᵧ / g.`,
+            explanation: `T = 2(${vy}) / ${g} = ${tFlight} s.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Using your flight time T from Part (a), calculate the horizontal range R = vₓ·T.`,
+            unit: 'm',
+            precision: 1,
+            exactValue: range,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && prev.a > 0 ? vx * prev.a : NaN,
+            hint: `Multiply constant horizontal speed ${vx} m/s by T.`,
+            explanation: `R = ${vx} × ${tFlight} = ${range} m.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · inelastic bounce (e = 0.5)',
+            prompt: `Condition shift: on impact with the smooth floor, vertical rebound speed scales by e = ${e} while horizontal speed vₓ stays unchanged. Using your Part (b) range R, find the horizontal distance covered during the second bounce.`,
+            unit: 'm',
+            precision: 1,
+            exactValue: rangeBounce2,
+            ecfEvaluate: prev => Number.isFinite(prev.b) && prev.b > 0 ? prev.b * e : NaN,
+            hint: `Scaling vᵧ by e scales flight time T by e, so the next hop has range e·R.`,
+            explanation: `Second bounce range = ${e} × ${range} = ${rangeBounce2} m.`
+          }
+        ]
+      };
+    }
+
+    // 0b. Hypothesis Testing & Sample-Size Shift (9709-6.4, 6.5, 9231-4.2, 4.3)
+    if (/(?:9709-6\.[45]|9231-4\.[23])/.test(sec)) {
+      const mu0 = 50;
+      const sigma = pick([8, 12]);
+      const n = 16;
+      const se = sigma / Math.sqrt(n);
+      const xBar = Number((mu0 + 1.5 * se).toFixed(2));
+      const z1 = Number(((xBar - mu0) / se).toFixed(3));
+      const z2 = Number((z1 * 2).toFixed(3));
+      return {
+        id: 'syn-hypothesis',
+        title: 'Linked sampling distribution & hypothesis test investigation',
+        context: `A process is tested against H₀: μ = ${mu0} (known σ = ${sigma}). A random sample of size n = ${n} yields sample mean x̄ = ${xBar}.`,
+        givens: [
+          `H₀: μ = ${mu0},  known σ = ${sigma},  n = ${n}`,
+          `Observed sample mean x̄ = ${xBar}`
+        ],
+        assumptions: 'Independent observations; sample mean X̄ ~ N(μ, σ²/n).',
+        visual: {
+          kind: 'synoptic-normal',
+          title: `Sampling distribution X̄ ~ N(${mu0}, ${se * se})`,
+          xLabel: 'Sample mean x̄',
+          yLabel: 'Density',
+          mu: mu0,
+          sd: se,
+          threshold: xBar
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Calculate the standard error of the sample mean: SE = σ / √n.`,
+            unit: '',
+            precision: 2,
+            exactValue: se,
+            hint: `Divide σ = ${sigma} by √${n} = 4.`,
+            explanation: `SE = ${sigma} / √${n} = ${se}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Using your SE from Part (a), compute the standardised test statistic z = (x̄ − ${mu0}) / SE.`,
+            unit: '',
+            precision: 2,
+            exactValue: z1,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && prev.a > 0 ? (xBar - mu0) / prev.a : NaN,
+            hint: `Evaluate (${xBar} − ${mu0}) / SE.`,
+            explanation: `z = (${xBar} − ${mu0}) / ${se} = ${z1}.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · quadrupled sample size',
+            prompt: `Condition shift: suppose the exact same sample mean x̄ = ${xBar} came from a sample 4× larger (n = ${n * 4}). Using your z from Part (b), find the new test statistic z_new.`,
+            unit: '',
+            precision: 2,
+            exactValue: z2,
+            ecfEvaluate: prev => Number.isFinite(prev.b) ? prev.b * 2 : NaN,
+            hint: `Quadrupling n halves SE = σ/√n, which doubles z = (x̄ − μ₀)/SE.`,
+            explanation: `SE halves to ${se / 2}, so z doubles to ${z2} (making the same discrepancy far stronger evidence against H₀).`
+          }
+        ]
+      };
+    }
 
     // 1. Mechanics: Linked Kinematics + Work-Energy Chain
     if (group === 'Mechanics' || problem?.scene?.kind === 'force' || /^9709-4\.|^9231-3\./.test(sec)) {
@@ -2905,6 +3707,28 @@
         id: 'syn-mechanics',
         title: 'Linked braking & energy investigation',
         context: `A ${m} kg trolley enters a braking zone at u = ${u} m/s under a constant opposing force of F = ${brakeF} N (deceleration a = −${decel} m/s²).`,
+        givens: [
+          `Mass m = ${m} kg · Initial velocity u = ${u} m/s`,
+          `Constant braking force F = ${brakeF} N (a = −${decel} m/s²)`,
+          `Velocity model: v(t) = ${u} − ${decel}t until instantaneous rest (v = 0)`
+        ],
+        assumptions: 'Braking force is constant along a straight horizontal track; air resistance is neglected.',
+        visual: {
+          kind: 'synoptic-curve',
+          title: 'Velocity–time braking profile v(t)',
+          xLabel: 'Time t (s)',
+          yLabel: 'Velocity v (m/s)',
+          xMin: 0,
+          xMax: tStop * 1.25,
+          yMin: 0,
+          yMax: u * 1.15,
+          fn: t => Math.max(0, u - decel * t),
+          shadeToX: tStop,
+          shadeLabel: 'Part (b) distance = area under v(t)',
+          markerX: tStop,
+          markerY: 0,
+          markerLabel: 'Part (a) stopping time t*'
+        },
         parts: [
           {
             id: 'a',
@@ -2951,10 +3775,32 @@
       const tailProb = Number((1 - normalCdfApprox(zExact)).toFixed(4));
       const nBatch = pick([200, 400, 500]);
       const expected = Number((nBatch * tailProb).toFixed(1));
+      const pdf = x => Math.exp(-0.5 * ((x - mu) / sig) ** 2) / (sig * Math.sqrt(2 * Math.PI));
       return {
         id: 'syn-stats',
         title: 'Linked Normal standardisation & batch forecast',
         context: `Component lifetimes follow X ~ N(${mu}, ${sig}²). Quality control inspects a threshold at x = ${xCut}.`,
+        givens: [
+          `X ~ N(${mu}, ${sig}²)  (mean μ = ${mu}, standard deviation σ = ${sig})`,
+          `Inspection threshold: x = ${xCut}`,
+          `Batch size for Part (c): N = ${nBatch} independent components`
+        ],
+        assumptions: 'Lifetimes are normally distributed and independent across the batch; use Φ(z) for the standard normal CDF.',
+        visual: {
+          kind: 'synoptic-normal',
+          title: `Normal density X ~ N(${mu}, ${sig}²)`,
+          xLabel: 'Lifetime x',
+          yLabel: 'Density f(x)',
+          xMin: mu - 3.4 * sig,
+          xMax: mu + 3.4 * sig,
+          yMin: 0,
+          yMax: pdf(mu) * 1.18,
+          mu,
+          sig,
+          xCut,
+          fn: pdf,
+          markerLabel: `Threshold x = ${xCut}`
+        },
         parts: [
           {
             id: 'a',
@@ -3005,6 +3851,23 @@
         id: 'syn-vectors',
         title: 'Linked 3D vector geometry investigation',
         context: `Two displacement vectors in 3D space are a = (${aVec.join(', ')}) (|a| = ${magA}) and b = (${bVec.join(', ')}) (|b| = ${magB}).`,
+        givens: [
+          `a = (${aVec.join(', ')}),  |a| = ${magA}`,
+          `b = (${bVec.join(', ')}),  |b| = ${magB}`,
+          `a · b = |a||b| cos θ`
+        ],
+        assumptions: 'Vectors share a common Cartesian origin in ℝ³ with orthonormal basis i, j, k.',
+        visual: {
+          kind: 'synoptic-vectors',
+          title: 'Vector angle & scalar projection geometry',
+          a: aVec,
+          b: bVec,
+          magA,
+          magB,
+          dot,
+          angleDeg,
+          proj
+        },
         parts: [
           {
             id: 'a',
@@ -3046,17 +3909,443 @@
       };
     }
 
-    // 4. Default Pure / Calculus / Quadratics: Stationary Point -> Peak Value -> Definite Area
+    // 4. Exponential Decay (P2 2.2 / P3 3.2)
+    if (problem?.scene?.kind === 'decay' || /^(?:9709-2\.2|9709-3\.2)$/.test(sec)) {
+      const y0 = pick([80, 100, 120]);
+      const k = pick([0.2, 0.25, 0.5]);
+      const tHalf = Number((Math.LN2 / k).toFixed(3));
+      const rateAtHalf = Number((-k * (y0 / 2)).toFixed(2));
+      const totalArea = Number((y0 / k).toFixed(2));
+      return {
+        id: 'syn-exponential',
+        title: 'Linked exponential decay, rate & total accumulation',
+        context: `A decaying quantity satisfies N(t) = ${y0}·e^{−${k}t} for t ≥ 0 (so dN/dt = −${k}N).`,
+        givens: [
+          `N(t) = ${y0}·e^{−${k}t},  t ≥ 0`,
+          `Initial amount N(0) = ${y0} · Decay constant k = ${k}`,
+          `Rate equation: dN/dt = −${k}·N(t)`
+        ],
+        assumptions: 'Continuous first-order decay with constant proportionality k > 0 for all t ≥ 0.',
+        visual: {
+          kind: 'synoptic-curve',
+          title: `Exponential decay N(t) = ${y0}·e^{−${k}t}`,
+          xLabel: 'Time t',
+          yLabel: 'Amount N(t)',
+          xMin: 0,
+          xMax: Math.max(8, tHalf * 3.2),
+          yMin: 0,
+          yMax: y0 * 1.12,
+          fn: t => y0 * Math.exp(-k * t),
+          shadeToX: Math.max(8, tHalf * 3.2),
+          shadeLabel: 'Total integral ∫₀^∞ N(t) dt',
+          markerX: tHalf,
+          markerY: y0 / 2,
+          markerLabel: 'Part (a) half-life t½'
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Find the half-life t½ when N(t½) = ${y0 / 2} (give at least 2 d.p.).`,
+            unit: '',
+            precision: 2,
+            exactValue: tHalf,
+            hint: `Solve e^{−${k}t½} = 1/2 ⇒ t½ = ln(2) / ${k}.`,
+            explanation: `t½ = ln(2) / ${k} ≈ ${tHalf.toFixed(2)}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: 'Using your half-life t½ from Part (a), compute the instantaneous rate of change N′(t½) = −k·N(t½).',
+            unit: '',
+            precision: 2,
+            exactValue: rateAtHalf,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? -k * y0 * Math.exp(-k * prev.a) : NaN,
+            hint: `Evaluate −${k} × ${y0}·e^{−${k}·t½} (which simplifies to −${k} × ${y0 / 2} at the exact half-life).`,
+            explanation: `N′(t½) = −${k} × ${y0 / 2} = ${rateAtHalf}.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            prompt: 'Evaluate the improper total accumulation ∫₀^∞ N(t) dt = N(0) / k (notice how it links to t½ / ln 2).',
+            unit: '',
+            precision: 1,
+            exactValue: totalArea,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && prev.a > 0 ? y0 * (prev.a / Math.LN2) : NaN,
+            hint: `Since ∫₀^∞ e^{−kt} dt = 1/k, multiply N(0) = ${y0} by 1/${k} (or by t½ / ln 2).`,
+            explanation: `∫₀^∞ ${y0}e^{−${k}t} dt = ${y0}/${k} = ${totalArea}.`
+          }
+        ]
+      };
+    }
+
+    // 5. Further Mathematics Matrices (9231-1.3): Determinant -> Area Image -> Characteristic Value
+    if (/^9231-1\.3$/.test(sec)) {
+      const a = pick([3, 4]), d = pick([2, 5]), b = pick([1, 2]), c = 1;
+      const det = a * d - b * c;
+      const tr = a + d;
+      const baseArea = pick([4, 6, 8]);
+      const imgArea = Math.abs(det) * baseArea;
+      return {
+        id: 'syn-matrix',
+        title: 'Linked matrix invariant & area-scaling investigation',
+        context: `A 2×2 linear transformation is represented by M = [[${a}, ${b}], [${c}, ${d}]].`,
+        givens: [
+          `M = [[${a}, ${b}], [${c}, ${d}]]`,
+          `Original polygon area A₀ = ${baseArea} square units`,
+          `Characteristic polynomial: p(λ) = λ² − tr(M)·λ + det(M)`
+        ],
+        assumptions: 'M acts on vectors in ℝ² relative to the standard orthonormal basis.',
+        visual: {
+          kind: 'synoptic-matrix',
+          title: `Linear map M = [[${a}, ${b}], [${c}, ${d}]]`,
+          matrix: [[a, b], [c, d]],
+          det,
+          tr
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: 'Calculate the determinant det(M) = ad − bc.',
+            unit: '',
+            precision: 2,
+            exactValue: det,
+            hint: `Compute (${a})(${d}) − (${b})(${c}).`,
+            explanation: `det(M) = ${a}×${d} − ${b}×${c} = ${det}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `A polygon of area ${baseArea} is mapped by M. Using your det(M) from Part (a), find the image area |det(M)|·A₀.`,
+            unit: 'units²',
+            precision: 2,
+            exactValue: imgArea,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? Math.abs(prev.a) * baseArea : NaN,
+            hint: `Multiply |det(M)| by ${baseArea}.`,
+            explanation: `Image area = |${det}| × ${baseArea} = ${imgArea} units².`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · eigenvalue link',
+            prompt: 'Using your det(M) from Part (a) and tr(M) = a + d, evaluate the characteristic polynomial p(1) = 1² − tr(M)·1 + det(M).',
+            unit: '',
+            precision: 2,
+            exactValue: 1 - tr + det,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? 1 - tr + prev.a : NaN,
+            hint: `Compute tr(M) = ${a} + ${d} = ${tr}, then evaluate 1 − ${tr} + det(M).`,
+            explanation: `p(1) = 1 − ${tr} + ${det} = ${1 - tr + det}.`
+          }
+        ]
+      };
+    }
+
+    // 6. Trigonometry & Wave Modelling (9709-1.4, 1.5, 2.3, 3.3, 9231-2.1): R-amplitude -> Peak -> Shifted-baseline Branch
+    if (/^9709-(?:1\.4|1\.5|2\.3|3\.3)$|^9231-2\.1$/.test(sec) || /trig|radian/i.test(problem?.topicId || '')) {
+      const pair = pick([[3, 4, 5], [6, 8, 10], [5, 12, 13]]);
+      const [a, b, R] = pair;
+      const baseC = pick([10, 12, 15]);
+      const peakVal = baseC + R;
+      const shiftedMin = (baseC + 2) - R / 2;
+      return {
+        id: 'syn-trig-wave',
+        title: 'Linked wave amplitude, peak & shifted-condition investigation',
+        context: `A sensor tide oscillates as y(x) = ${baseC} + ${a}cos(x) + ${b}sin(x) for 0 ≤ x ≤ 2π.`,
+        givens: [
+          `y(x) = ${baseC} + ${a}cos(x) + ${b}sin(x),  0 ≤ x ≤ 2π`,
+          `Harmonic form: ${a}cos(x) + ${b}sin(x) = R·cos(x − α) with R = √(a² + b²)`,
+          `Part (c) branch: baseline rises by +2 while wave amplitude is damped to R / 2`
+        ],
+        assumptions: 'Angle x is measured in radians across one complete cycle [0, 2π].',
+        visual: {
+          kind: 'synoptic-curve',
+          title: `Wave y(x) = ${baseC} + ${a}cos(x) + ${b}sin(x)`,
+          xLabel: 'x (rad)',
+          yLabel: 'y(x)',
+          xMin: 0,
+          xMax: 6.283,
+          yMin: Math.max(0, baseC - R - 2),
+          yMax: peakVal + 3,
+          fn: x => baseC + a * Math.cos(x) + b * Math.sin(x),
+          markerX: Math.atan2(b, a),
+          markerY: peakVal,
+          markerLabel: `Peak (${peakVal})`
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Rewrite ${a}cos(x) + ${b}sin(x) as R·cos(x − α) and find the exact resultant amplitude R = √(${a}² + ${b}²).`,
+            unit: '',
+            precision: 2,
+            exactValue: R,
+            hint: `Compute √(${a * a} + ${b * b}).`,
+            explanation: `R = √(${a}² + ${b}²) = √${a * a + b * b} = ${R}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Using your amplitude R from Part (a), find the maximum tide height y_max = ${baseC} + R.`,
+            unit: 'm',
+            precision: 2,
+            exactValue: peakVal,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? baseC + prev.a : NaN,
+            hint: `Since max cos(x − α) = 1, y_max = ${baseC} + R.`,
+            explanation: `y_max = ${baseC} + ${R} = ${peakVal} m.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · damped wave',
+            prompt: `Condition shift: suppose the mean level rises by +2 m to ${baseC + 2} m while a baffle halves the amplitude to R/2. Using your R from Part (a), find the new minimum height.`,
+            unit: 'm',
+            precision: 2,
+            exactValue: shiftedMin,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? (baseC + 2) - prev.a / 2 : NaN,
+            hint: `Minimum of a cosine wave occurs when cos(x − α) = −1: (${baseC + 2}) − R/2.`,
+            explanation: `New minimum = ${baseC + 2} − ${R}/2 = ${shiftedMin} m.`
+          }
+        ]
+      };
+    }
+
+    // 7. Series & Convergence (9709-1.6, 9231-1.1): Common Ratio -> Finite Sum -> Infinite Limit Branch
+    if (/^9709-1\.6$|^9231-1\.1$/.test(sec) || /geometric|arithmetic/i.test(problem?.topicId || '')) {
+      const u1 = pick([16, 20, 24, 32]);
+      const r = pick([0.5, 0.25]);
+      const u2 = u1 * r;
+      const s3 = u1 * (1 - r ** 3) / (1 - r);
+      const sInf = u1 / (1 - r);
+      return {
+        id: 'syn-series-growth',
+        title: 'Linked geometric sequence, finite sum & infinite-horizon investigation',
+        context: `A damped release delivers u₁ = ${u1} units in Stage 1 and u₂ = ${u2} units in Stage 2 in geometric progression.`,
+        givens: [
+          `u₁ = ${u1},  u₂ = ${u2} (geometric progression uₙ = u₁·r^{n−1})`,
+          `Finite partial sum: Sₙ = u₁(1 − rⁿ) / (1 − r)`,
+          `Part (c) branch: extend indefinitely (n → ∞) while |r| < 1`
+        ],
+        assumptions: 'The multiplicative ratio r remains constant across every stage with |r| < 1.',
+        visual: {
+          kind: 'synoptic-curve',
+          title: `Cumulative partial sums S(n) → S∞ = ${sInf}`,
+          xLabel: 'Stage n',
+          yLabel: 'Total S(n)',
+          xMin: 1,
+          xMax: 8,
+          yMin: 0,
+          yMax: sInf * 1.12,
+          fn: x => u1 * (1 - Math.pow(r, x)) / (1 - r),
+          markerX: 3,
+          markerY: s3,
+          markerLabel: `Part (b) S₃ = ${s3}`
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Find the common ratio r = u₂ / u₁.`,
+            unit: '',
+            precision: 3,
+            exactValue: r,
+            hint: `Divide ${u2} by ${u1}.`,
+            explanation: `r = ${u2} / ${u1} = ${r}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Using your ratio r from Part (a), compute the total delivered over the first 3 stages: S₃ = u₁(1 + r + r²).`,
+            unit: 'units',
+            precision: 2,
+            exactValue: s3,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && Math.abs(prev.a - 1) > 1e-6 ? u1 * (1 - prev.a ** 3) / (1 - prev.a) : NaN,
+            hint: `Evaluate ${u1}(1 + r + r²).`,
+            explanation: `S₃ = ${u1}(1 + ${r} + ${r * r}) = ${s3} units.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · infinite horizon',
+            prompt: `Condition shift: allow the process to run indefinitely (n → ∞). Verify |r| < 1 and use your r from Part (a) to find the exact limiting total S∞ = u₁ / (1 − r).`,
+            unit: 'units',
+            precision: 2,
+            exactValue: sInf,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && Math.abs(prev.a) < 1 ? u1 / (1 - prev.a) : NaN,
+            hint: `Because |r| < 1, rⁿ → 0 so S∞ = ${u1} / (1 − r).`,
+            explanation: `S∞ = ${u1} / (1 − ${r}) = ${sInf} units.`
+          }
+        ]
+      };
+    }
+
+    // 8. Differential Equations & Cooling/Decay Shift (9709-3.8, 2.2, 3.2, 9231-2.6)
+    if (/(?:9709-(?:2\.2|3\.2|3\.8)|9231-2\.6)/.test(sec) || /differential|exponential|decay/i.test(`${problem?.topicId || ''} ${problem?.title || ''}`)) {
+      const y0 = pick([40, 60, 80]);
+      const k = pick([0.2, 0.25, 0.5]);
+      const tHalf = Number((Math.log(2) / k).toFixed(3));
+      const yAt4 = Number((y0 * Math.exp(-k * 4)).toFixed(2));
+      const tHalfDoubled = Number((tHalf / 2).toFixed(3));
+      return {
+        id: 'syn-differential',
+        title: 'Linked differential equation & rate-shift investigation',
+        context: `A substance decays according to dy/dt = −${k}y with initial quantity y(0) = ${y0} units.`,
+        givens: [
+          `dy/dt = −${k}y,   y(0) = ${y0}`,
+          `Separating variables yields y(t) = ${y0}·e^(−${k}t)`
+        ],
+        assumptions: 'Decay rate remains strictly proportional to remaining quantity y > 0.',
+        visual: {
+          kind: 'synoptic-curve',
+          title: `Solution curve y(t) = ${y0}e^(−${k}t)`,
+          xLabel: 'Time t',
+          yLabel: 'y(t)',
+          xMin: 0,
+          xMax: Math.max(8, tHalf * 2.5),
+          yMin: 0,
+          yMax: y0 * 1.1,
+          fn: t => y0 * Math.exp(-k * t),
+          markerX: tHalf,
+          markerY: y0 / 2,
+          markerLabel: `Half-life t½ = ${tHalf.toFixed(2)}`
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Using y(t) = ${y0}·e^(−${k}t), calculate the half-life t½ where y(t½) = ${y0 / 2}.`,
+            unit: 's',
+            precision: 2,
+            exactValue: tHalf,
+            hint: `Solve e^(−${k}t) = 0.5 ⇒ t½ = ln(2) / ${k}.`,
+            explanation: `t½ = ln(2) / ${k} ≈ ${tHalf.toFixed(2)} s.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Compute the remaining amount y(4) at t = 4 s (hint: using your t½, y(4) = ${y0}·(1/2)^(4/t½)).`,
+            unit: 'units',
+            precision: 2,
+            exactValue: yAt4,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && prev.a > 0 ? y0 * Math.pow(0.5, 4 / prev.a) : NaN,
+            hint: `Evaluate ${y0}·e^(−${k * 4}).`,
+            explanation: `y(4) = ${y0}·e^(−${k * 4}) ≈ ${yAt4} units.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · doubled decay constant',
+            prompt: `Condition shift: a catalyst doubles the decay constant to 2k = ${2 * k}. Using your half-life from Part (a), find the new half-life.`,
+            unit: 's',
+            precision: 2,
+            exactValue: tHalfDoubled,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && prev.a > 0 ? prev.a / 2 : NaN,
+            hint: `Because t½ = ln(2)/k is inversely proportional to k, doubling k halves t½.`,
+            explanation: `New half-life = t½ / 2 = ${tHalfDoubled.toFixed(2)} s.`
+          }
+        ]
+      };
+    }
+
+    // 10. Complex Powers & De Moivre Shift (9709-3.9, 9231-2.5)
+    if (/(?:9709-3\.9|9231-2\.5)/.test(sec) || /complex|argand|de moivre/i.test(`${problem?.topicId || ''} ${problem?.title || ''}`)) {
+      const r = pick([2, 3]);
+      const deg = pick([30, 45]);
+      const r3 = r ** 3;
+      const deg3 = deg * 3;
+      const rad3 = (deg3 * Math.PI) / 180;
+      const re3 = Number((r3 * Math.cos(rad3)).toFixed(3));
+      const invR = Number((1 / r3).toFixed(4));
+      return {
+        id: 'syn-complex-de-moivre',
+        title: 'Linked complex powers & De Moivre rotation investigation',
+        context: `A complex number has modulus r = ${r} and argument θ = ${deg}° (z = ${r}(cos ${deg}° + i sin ${deg}°)).`,
+        givens: [
+          `|z| = ${r},  arg(z) = ${deg}°`,
+          `De Moivre: zⁿ = rⁿ(cos nθ + i sin nθ)`
+        ],
+        assumptions: 'Angles measured counter-clockwise from the positive real axis.',
+        visual: {
+          kind: 'synoptic-vectors',
+          title: `Argand scaling & rotation (r = ${r}, θ = ${deg}°)`,
+          v1: [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)],
+          v2: [r3 * Math.cos(rad3) / 4, r3 * Math.sin(rad3) / 4],
+          label1: 'z',
+          label2: 'z³ (scaled)'
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Find the modulus |z³| = r³.`,
+            unit: '',
+            precision: 2,
+            exactValue: r3,
+            hint: `Cube the modulus r = ${r}.`,
+            explanation: `|z³| = ${r}³ = ${r3}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `Using your |z³| from Part (a) and arg(z³) = 3×${deg}° = ${deg3}°, find the real part Re(z³) = |z³|·cos(${deg3}°).`,
+            unit: '',
+            precision: 2,
+            exactValue: re3,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? prev.a * Math.cos(rad3) : NaN,
+            hint: `Multiply |z³| by cos(${deg3}°).`,
+            explanation: `Re(z³) = ${r3}·cos(${deg3}°) = ${re3}.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            branchTag: 'Condition shift · reciprocal power z⁻³',
+            prompt: `Condition shift: invert the transformation to z⁻³. Using your |z³| from Part (a), find the modulus |z⁻³| = 1 / |z³|.`,
+            unit: '',
+            precision: 4,
+            exactValue: invR,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && Math.abs(prev.a) > 1e-6 ? 1 / prev.a : NaN,
+            hint: `Inverting z³ takes the reciprocal of its modulus and negates its argument.`,
+            explanation: `|z⁻³| = 1 / ${r3} ≈ ${invR}.`
+          }
+        ]
+      };
+    }
+
+    // 12. Default Pure / Calculus / Quadratics: Stationary Point -> Peak Value -> Definite Area
     const aCoeff = pick([1, 2]);
     const xStar = pick([2, 3, 4]);
     const bCoeff = 2 * aCoeff * xStar;
     const cCoeff = pick([3, 5, 6]);
     const yStar = -aCoeff * xStar * xStar + bCoeff * xStar + cCoeff;
     const areaExact = Number(((-aCoeff / 3) * xStar ** 3 + (bCoeff / 2) * xStar ** 2 + cCoeff * xStar).toFixed(3));
+    const aTerm = aCoeff === 1 ? '−x²' : `−${aCoeff}x²`;
+    const xEnd = (bCoeff + Math.sqrt(bCoeff * bCoeff + 4 * aCoeff * cCoeff)) / (2 * aCoeff);
     return {
       id: 'syn-calculus',
       title: 'Linked calculus optimisation & accumulation investigation',
-      context: `A curved profile follows f(x) = −${aCoeff}x² + ${bCoeff}x + ${cCoeff} for x ≥ 0.`,
+      context: `A curved profile follows f(x) = ${aTerm} + ${bCoeff}x + ${cCoeff} for x ≥ 0.`,
+      givens: [
+        `f(x) = ${aTerm} + ${bCoeff}x + ${cCoeff},  x ≥ 0`,
+        `Part (a) locates the stationary point x* where f′(x*) = 0`,
+        `Parts (b)–(c) evaluate peak height f(x*) and definite area ∫₀^{x*} f(x) dx`
+      ],
+      assumptions: 'f is smooth on x ≥ 0 with constant downward concavity f″(x) < 0.',
+      visual: {
+        kind: 'synoptic-curve',
+        title: `Profile f(x) = ${aTerm} + ${bCoeff}x + ${cCoeff}`,
+        xLabel: 'x',
+        yLabel: 'f(x)',
+        xMin: 0,
+        xMax: Math.max(xStar * 2 + 0.5, xEnd),
+        yMin: 0,
+        yMax: yStar * 1.15,
+        fn: x => -aCoeff * x * x + bCoeff * x + cCoeff,
+        shadeToX: xStar,
+        shadeLabel: 'Part (c) area ∫₀^{x*} f(x) dx',
+        markerX: xStar,
+        markerY: yStar,
+        markerLabel: 'Part (a)/(b) Peak (x*, y*)'
+      },
       parts: [
         {
           id: 'a',
@@ -3076,13 +4365,14 @@
           precision: 2,
           exactValue: yStar,
           ecfEvaluate: prev => Number.isFinite(prev.a) ? (-aCoeff * prev.a * prev.a + bCoeff * prev.a + cCoeff) : NaN,
-          hint: `Evaluate f(x*) = −${aCoeff}(x*)² + ${bCoeff}(x*) + ${cCoeff} using your Part (a) value.`,
+          hint: `Evaluate f(x*) = ${aTerm.replace('x', '(x*)')} + ${bCoeff}(x*) + ${cCoeff} using your Part (a) value.`,
           explanation: `f(${xStar}) = −${aCoeff}(${xStar}²) + ${bCoeff}(${xStar}) + ${cCoeff} = ${yStar}.`
         },
         {
           id: 'c',
           label: 'Part (c)',
-          prompt: 'Integrate f(x) from x = 0 to your x* from Part (a) to find the exact area ∫₀^{x*} f(x) dx.',
+          branchTag: 'Cross-topic branch · integration',
+          prompt: 'Cross-topic shift: integrate f(x) from x = 0 to your x* from Part (a) to find the exact accumulated area ∫₀^{x*} f(x) dx.',
           unit: '',
           precision: 2,
           exactValue: areaExact,
@@ -3154,6 +4444,7 @@
         } else {
           anyEarlierWrong = true;
           const diag = classifyNumericError(val, part.exactValue);
+          const diagCue = diag?.cue || diag?.message || '';
           parts.push({
             id: part.id,
             label: part.label,
@@ -3161,7 +4452,9 @@
             submitted: val,
             expected: part.exactValue,
             errorCode: diag?.code || 'calculation',
-            message: diag ? `${part.label}: ${diag.message}` : `${part.label} does not match yet. ${part.hint}`
+            message: diagCue
+              ? `${part.label}: ${diagCue} ${part.hint}`
+              : `${part.label} does not match yet. ${part.hint}`
           });
         }
       }
@@ -3285,6 +4578,21 @@
       shapeOptions[0] = { id: trueShape, label: trueShape === 'oscillating' ? 'Oscillates through multiple turning points' : 'Rises to an interior peak (maximum), then falls' };
     }
 
+    // Stage 2: Mental Streaming perturbation forecast (Vision §8 Wave Psiduction)
+    const variation = problem?.variation || (problem?.scene?.curves?.length ? buildDomainVariation(problem) : null);
+    let streaming = null;
+    if (variation && Array.isArray(variation.predictionOptions) && variation.predictionOptions.length >= 2 && variation.parameter) {
+      streaming = {
+        title: variation.title,
+        prompt: variation.prompt,
+        testValue: variation.parameter.test,
+        options: shuffle(variation.predictionOptions, hashSeed(seed) ^ 0x71e9),
+        correctId: variation.correctPrediction,
+        explain: () => variation.explain(variation.parameter.test),
+        evaluate: () => variation.evaluate(variation.parameter.test)
+      };
+    }
+
     return {
       xMin,
       xMax,
@@ -3297,7 +4605,8 @@
       trueLandmarkY: Number(landmarkPt.y.toFixed(2)),
       midX: Number(midX.toFixed(2)),
       trueMidSign,
-      midSlope: Number(midSlope.toFixed(2))
+      midSlope: Number(midSlope.toFixed(2)),
+      streaming
     };
   }
 
@@ -3311,33 +4620,948 @@
     const landmarkErr = Math.abs(predU - challenge.trueLandmarkU);
     const landmarkOk = landmarkErr <= 0.16;
     const midOk = answers.midSign === challenge.trueMidSign;
-    const score = Number(shapeOk) + Number(landmarkOk) + Number(midOk);
-    const ok = score >= 2;
+    const hasStreamChoice = Boolean(challenge.streaming && answers.streamingChoice);
+    const streamingOk = hasStreamChoice ? answers.streamingChoice === challenge.streaming.correctId : null;
+    const score = Number(shapeOk) + Number(landmarkOk) + Number(midOk) + (streamingOk === true ? 1 : 0);
+    const total = hasStreamChoice ? 4 : 3;
+    const ok = hasStreamChoice ? score >= 3 : score >= 2;
     const predX = Number((challenge.xMin + predU * (challenge.xMax - challenge.xMin)).toFixed(2));
+    const streamingExplain = hasStreamChoice ? challenge.streaming.explain() : null;
+    const streamingComparison = hasStreamChoice ? challenge.streaming.evaluate() : null;
     return {
       ok,
       kind: ok ? 'confirmed' : 'surprise',
       score,
-      total: 3,
+      total,
       shapeOk,
       landmarkOk,
       midOk,
+      streamingOk,
+      streamingExplain,
+      streamingComparison,
       predX,
       trueX: challenge.trueLandmarkX,
       trueY: challenge.trueLandmarkY,
       errorCode: ok ? null : 'mental-model-gap',
-      message: score === 3
-        ? `Sharp Mind’s Eye (3/3)! Your mental image matched the shape, landmark (${challenge.trueLandmarkX}), and midpoint slope cleanly.`
+      message: score === total
+        ? `Sharp Mind’s Eye (${score}/${total})! Your mental image matched the shape, landmark (${challenge.trueLandmarkX}), midpoint slope${hasStreamChoice ? ', and streaming perturbation' : ''} cleanly.`
         : ok
-          ? `Strong mental forecast (${score}/3)! The veil is lifted — compare your predicted landmark (${predX}) against the true landmark (${challenge.trueLandmarkX}) on the live graph.`
-          : `Useful surprise (${score}/3) — watch the unveiled graph closely! The true landmark sits at ${challenge.trueLandmarkX} and the midpoint slope is ${challenge.trueMidSign} (${challenge.midSlope}).`
+          ? `Strong mental forecast (${score}/${total})! The veil is lifted — compare your predicted landmark (${predX}) against the true landmark (${challenge.trueLandmarkX}) on the live graph.`
+          : `Useful surprise (${score}/${total}) — watch the unveiled graph closely! The true landmark sits at ${challenge.trueLandmarkX} and the midpoint slope is ${challenge.trueMidSign} (${challenge.midSlope}).`
     };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar G: Strategic Method Comparison & Active Pre-Solve Planning (Vision §1 & §5)
+  // Generates two distinct valid mathematical strategies for the active scenario,
+  // plus an active pre-solve strategic commitment for Independent mode.
+  // ---------------------------------------------------------------------------
+  function buildStrategicComparison(problem) {
+    if (!problem) return null;
+    const id = String(problem.topicId || problem.id || '').toLowerCase();
+    const sec = String(problem.sectionId || problem.section || '');
+    const group = String(problem.group || '');
+    const kind = String(problem.scene?.kind || '');
+    const givensText = (problem.givens || []).join(' ');
+    const primarySteps = (problem.steps || []).map(s => ({ math: s.math, explanation: s.explanation }));
+
+    if (id === 'quadratic' || (/^9709-1\.1$/.test(sec) && /max|min|peak|vertex|turning/i.test(`${problem.question} ${problem.title}`))) {
+      const m = givensText.replace(/−/g, '-').match(/h\(t\)\s*=\s*(-?\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)t\s*-\s*(\d*(?:\.\d+)?)t/);
+      let altSteps;
+      if (m) {
+        const h0 = Number(m[1]), u = Number(m[2]), b = m[3] ? Number(m[3]) : 1;
+        const p = u / (2 * b), maxH = h0 + b * p * p;
+        const pStr = Number(p.toFixed(2)), maxStr = Number(maxH.toFixed(2));
+        const bStr = b === 1 ? '' : String(b);
+        altSteps = [
+          { math: `h(t) = ${h0} − ${bStr}(t² − ${Number((u / b).toFixed(2))}t)`, explanation: 'Factor out the negative leading coefficient from the t terms.' },
+          { math: `h(t) = ${h0} − ${bStr}[(t − ${pStr})² − ${Number((p * p).toFixed(2))}]`, explanation: 'Complete the square inside the bracket to isolate the squared deviation from symmetry.' },
+          { math: `h(t) = ${maxStr} − ${bStr}(t − ${pStr})²`, explanation: 'Simplify into vertex form: the squared term is always ≥ 0.' },
+          { math: `Maximum is ${maxStr} m at t = ${pStr} s`, explanation: 'Because −(t − p)² ≤ 0 for all real t, the vertex is immediately a global maximum — no second derivative needed!' }
+        ];
+      } else {
+        altSteps = [
+          { math: 'Rewrite in vertex form a(x − p)² + q', explanation: 'Complete the square to isolate the axis of symmetry x = p.' },
+          { math: 'Read the turning point directly as (p, q)', explanation: 'Because (x − p)² ≥ 0 everywhere, the sign of a proves maximum vs minimum globally.' }
+        ];
+      }
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Turning point coordinates',
+        linkingPrinciple: 'A quadratic turning point is both a zero-gradient point (f′ = 0) and the unique axis of symmetry of a completed square.',
+        domainGuard: 'Verify the turning point lies inside the physical domain (t ≥ 0) before accepting it.',
+        recommendedId: 'calculus',
+        strategyChoices: [
+          { id: 'calculus', label: 'Differentiate h′(t) = 0 and check concavity h″(t) < 0' },
+          { id: 'square', label: 'Complete the square h(t) = h_max − b(t − t*)² to read the vertex directly' },
+          { id: 'roots-trap', label: 'Set h(t) = 0 to find where height vanishes (finds landing time, not maximum)' }
+        ],
+        validStrategyIds: ['calculus', 'square'],
+        methods: [
+          {
+            id: 'calculus',
+            name: 'Method A · Calculus (zero rate of change)',
+            whenBest: 'Generalises cleanly to cubics, trig, and exponential models where completing the square does not exist.',
+            tradeOff: 'Requires a second-derivative or sign-change check to prove the stationary point is a maximum.',
+            steps: primarySteps
+          },
+          {
+            id: 'square',
+            name: 'Method B · Completing the square (algebraic structure)',
+            whenBest: 'Fastest for quadratics and proves global optimality immediately without calculus.',
+            tradeOff: 'Specific to quadratic forms; can get fraction-heavy when the leading coefficient is awkward.',
+            steps: altSteps
+          }
+        ]
+      };
+    }
+
+    if (group === 'Mechanics' || kind === 'force' || /^9709-4\.|^9231-3\./.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Motion / force quantity',
+        linkingPrinciple: 'Newton’s Second Law (ΣF = ma) links forces to time via acceleration, while Work–Energy (ΔKE + ΔPE = W_non-conservative) links forces directly to displacement.',
+        domainGuard: 'Check sign conventions along the line of motion, units (N, kg, m/s), and whether resistance or friction acts.',
+        recommendedId: 'newton',
+        strategyChoices: [
+          { id: 'newton', label: 'Resolve forces (ΣF = ma) and link acceleration with kinematics' },
+          { id: 'energy', label: 'Apply Work–Energy balance (initial energy + net work = final energy)' },
+          { id: 'avg-trap', label: 'Divide a single force by mass without accounting for opposing forces or angles' }
+        ],
+        validStrategyIds: ['newton', 'energy'],
+        methods: [
+          {
+            id: 'newton',
+            name: 'Method A · Force resolution & kinematics (ΣF = ma)',
+            whenBest: 'Essential when elapsed time t or internal tension/normal reaction forces are requested.',
+            tradeOff: 'Requires tracking signs and intermediate acceleration even if only speed vs distance is needed.',
+            steps: primarySteps
+          },
+          {
+            id: 'energy',
+            name: 'Method B · Energy & work accounting (scalar balance)',
+            whenBest: 'Bypasses acceleration and time completely when connecting speeds, heights, and displacements — even on curved paths.',
+            tradeOff: 'Cannot directly give elapsed time t or vector force directions without returning to ΣF = ma.',
+            steps: [
+              { math: 'Identify initial and final kinetic & potential energies (½mv², mgh)', explanation: 'Choose a consistent zero-height reference level.' },
+              { math: 'Account for work done by driving or resistive forces (W = F·s)', explanation: 'Non-conservative work changes total mechanical energy.' },
+              { math: 'Solve ½mv² − ½mu² + mgΔh = W_net for the target scalar', explanation: 'Verify dimensions (Joules = N·m = kg·m²/s²) and physical sign.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (group === 'Statistics' || kind === 'distribution' || /^9709-[56]\.|^9231-4\./.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Target probability / parameter',
+        linkingPrinciple: 'Every probability distribution conserves total probability ΣP = 1; choosing direct enumeration vs the complement 1 − P(E′) changes workload dramatically.',
+        domainGuard: 'Confirm independence vs without-replacement updates, discrete boundary inequalities (< vs ≤), and tail direction.',
+        recommendedId: 'direct',
+        strategyChoices: [
+          { id: 'direct', label: 'Model the target event directly using the governing distribution or conditional rule' },
+          { id: 'complement', label: 'Compute the simpler complementary event / tail and subtract from 1' },
+          { id: 'add-trap', label: 'Add marginal probabilities without checking overlap or conditioning' }
+        ],
+        validStrategyIds: ['direct', 'complement'],
+        methods: [
+          {
+            id: 'direct',
+            name: 'Method A · Direct probability / distribution rule',
+            whenBest: 'Best when only 1–2 outcomes or a single left-tail Z-lookup are needed.',
+            tradeOff: 'Becomes tedious when an event spans many discrete values (“at least one”).',
+            steps: primarySteps
+          },
+          {
+            id: 'complement',
+            name: 'Method B · Complementary event & symmetry check',
+            whenBest: 'Cuts multi-case sums (“at least one”, upper Normal tails 1 − Φ(z)) down to a single term.',
+            tradeOff: 'Watch discrete boundaries carefully: P(X ≥ k) = 1 − P(X ≤ k − 1), not 1 − P(X ≤ k).',
+            steps: [
+              { math: 'Partition the sample space into Event E and Complement E′', explanation: 'Check whether boundary values belong to E or E′.' },
+              { math: 'Evaluate P(E′) using symmetry or the single excluded case', explanation: 'For continuous Normal variables, P(Z > z) = 1 − Φ(z) = Φ(−z).' },
+              { math: 'Recover P(E) = 1 − P(E′) and verify 0 ≤ P(E) ≤ 1', explanation: 'Cross-check against the shaded region on the distribution graph.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (kind === 'vectors' || kind === 'complex' || /9709-3\.[79]|9231-1\.[234]|9231-2\.2/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Geometric / algebraic target',
+        linkingPrinciple: 'Coordinate algebra computes exact components while geometric invariants (modulus, argument, determinant, projection) expose global structure.',
+        domainGuard: 'Check quadrant of arg(z), order of matrix multiplication (AB ≠ BA), and independent parameters on separate lines.',
+        recommendedId: 'algebraic',
+        strategyChoices: [
+          { id: 'algebraic', label: 'Work in Cartesian components (x, y, z or a + bi) and equate matching entries' },
+          { id: 'geometric', label: 'Use polar / invariant form (r·e^{iθ}, det, dot/cross product) to read geometry directly' },
+          { id: 'commute-trap', label: 'Swap multiplication order or drop imaginary/component signs' }
+        ],
+        validStrategyIds: ['algebraic', 'geometric'],
+        methods: [
+          {
+            id: 'algebraic',
+            name: 'Method A · Component-wise algebraic formulation',
+            whenBest: 'Cleanest for additions, linear combinations, and solving simultaneous coordinate intersections.',
+            tradeOff: 'Hides rotations, area-scaling factors, and angles until extra trig is applied.',
+            steps: primarySteps
+          },
+          {
+            id: 'geometric',
+            name: 'Method B · Geometric invariant / polar viewpoint',
+            whenBest: 'Turns powers, roots, angles, and area scaling into one-line rules (multiply moduli, add arguments, scale by |det|).',
+            tradeOff: 'Less convenient when adding two vectors or complex numbers directly.',
+            steps: [
+              { math: 'Extract magnitudes/moduli and angles/orientations from the givens', explanation: 'Inspect the vector or Argand plane before calculating.' },
+              { math: 'Apply the governing invariant (|z₁z₂|=|z₁||z₂|, a·b=|a||b|cosθ, or Area′=|det|·Area)', explanation: 'Verify orientation and principal argument range (−π, π].' },
+              { math: 'Translate back to the requested coordinate or scalar answer', explanation: 'Confirm the result agrees with the plotted diagram.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'functions' || id === 'composition' || /^9709-1\.2$|^9231-1\.2$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Composite / inverse output',
+        linkingPrinciple: 'Function composition applies transformations strictly inside-out: g(f(x)) feeds the output of f into g, which generally differs from f(g(x)).',
+        domainGuard: 'Check that the inner function’s output lies inside the outer function’s permitted domain, and restrict domains to one-to-one before inverting.',
+        recommendedId: 'sequential',
+        strategyChoices: [
+          { id: 'sequential', label: 'Evaluate step-by-step from the inner function outward: compute u = f(x), then g(u)' },
+          { id: 'algebraic-form', label: 'Build the explicit composite formula g(f(x)) first, simplify, then substitute x' },
+          { id: 'add-trap', label: 'Evaluate f(x) and g(x) separately and add or multiply them together' }
+        ],
+        validStrategyIds: ['sequential', 'algebraic-form'],
+        methods: [
+          {
+            id: 'sequential',
+            name: 'Method A · Pipeline evaluation (inside-out)',
+            whenBest: 'Fastest and least error-prone for a single numerical input — lets you check intermediate domain bounds immediately.',
+            tradeOff: 'Must be repeated for each new input and does not expose the simplified global formula.',
+            steps: primarySteps
+          },
+          {
+            id: 'algebraic-form',
+            name: 'Method B · Explicit composite expression g(f(x))',
+            whenBest: 'Essential when inverting, differentiating, finding range restrictions, or comparing g(f(x)) with f(g(x)) globally.',
+            tradeOff: 'More algebraic expansion upfront; easy to drop brackets around substituted expressions.',
+            steps: [
+              { math: 'Replace every x inside the outer rule with the entire inner expression in brackets', explanation: 'Preserve grouping symbols so powers and coefficients apply to the whole inner output.' },
+              { math: 'Simplify the resulting composite rule and state its domain/range', explanation: 'Check whether any denominator or square root restricts valid inputs.' },
+              { math: 'Substitute the requested value or solve for the inverse x in terms of y', explanation: 'Cross-check by running one number through both stages sequentially.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'radians' || id === 'trigonometry' || id === 'trig' || /^9709-(?:1\.4|1\.5|2\.3|3\.3)$|^9231-2\.1$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Angle, arc/sector or wave value',
+        linkingPrinciple: 'Radian measure makes arc length s = rθ, sector area ½r²θ, and trig derivatives exact without conversion factors; identities rewrite multi-term waves into a single periodic function.',
+        domainGuard: 'Verify radian mode vs degrees and list EVERY solution inside the specified interval — the principal inverse value alone is rarely complete.',
+        recommendedId: 'identity',
+        strategyChoices: [
+          { id: 'identity', label: 'Rewrite into a single trig form (identity or R-formula) and solve across all valid quadrants' },
+          { id: 'symmetry', label: 'Anchor the principal angle first, then map every symmetric crossing using periodicity (2π or π)' },
+          { id: 'principal-trap', label: 'Take one inverse-trig value in degrees and stop without checking the full interval' }
+        ],
+        validStrategyIds: ['identity', 'symmetry'],
+        methods: [
+          {
+            id: 'identity',
+            name: 'Method A · Identity / harmonic rewriting',
+            whenBest: 'Turns coupled sin/cos equations into one solvable expression and exposes exact maxima/minima via R = √(a² + b²).',
+            tradeOff: 'Squaring or rewriting can introduce extra quadrant checks — verify every root in the original equation.',
+            steps: primarySteps
+          },
+          {
+            id: 'symmetry',
+            name: 'Method B · Unit-circle symmetry & periodicity scan',
+            whenBest: 'Guarantees no valid interval root is dropped and immediately reveals how many crossings exist in [0, 2π].',
+            tradeOff: 'Requires keeping careful track of phase shifts and stretched intervals (e.g. 2x ∈ [0, 4π]).',
+            steps: [
+              { math: 'Transform the target interval to match the inner angle expression (e.g. θ → 2θ − α)', explanation: 'Rescaling the interval first prevents missing upper-half solutions.' },
+              { math: 'Locate the acute reference angle and mark all matching quadrants on the unit circle', explanation: 'Use sin(π − α) = sin α, cos(2π − α) = cos α, tan(π + α) = tan α.' },
+              { math: 'Undo the linear shift to recover every angle inside the original domain', explanation: 'Check exact radian consistency against the live wave diagram.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'arithmetic' || id === 'geometric' || /^9709-1\.6$|^9231-1\.[13]$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Sequence term or sum',
+        linkingPrinciple: 'A sequence formula tracks an individual term uₙ while a series formula accumulates Sₙ = Σuₖ; infinite sums converge strictly when |r| < 1.',
+        domainGuard: 'Confirm whether n starts at 1 or 0, distinguish uₙ from Sₙ, and verify |r| < 1 before using S∞ = a/(1 − r).',
+        recommendedId: 'closed-form',
+        strategyChoices: [
+          { id: 'closed-form', label: 'Identify first term a and step (d or r), then apply the closed-form uₙ or Sₙ identity' },
+          { id: 'pairing', label: 'Use structural pairing / telescoping (Sₙ − rSₙ or reversing the sum) from first principles' },
+          { id: 'term-sum-trap', label: 'Substitute into the nth-term formula uₙ when the question asks for cumulative total Sₙ' }
+        ],
+        validStrategyIds: ['closed-form', 'pairing'],
+        methods: [
+          {
+            id: 'closed-form',
+            name: 'Method A · Closed-form progression formula',
+            whenBest: 'Fastest for large n, simultaneous equations for (a, d) or (a, r), and exact infinite limits.',
+            tradeOff: 'Easy to confuse n with n − 1 or drop the |r| < 1 convergence check.',
+            steps: primarySteps
+          },
+          {
+            id: 'pairing',
+            name: 'Method B · Shift-and-subtract / Gauss pairing',
+            whenBest: 'Re-derives the exact sum when a progression is shifted, truncated (e.g. k = 5 to 20), or telescoping.',
+            tradeOff: 'Takes two extra lines of algebra compared to quoting the standard formula directly.',
+            steps: [
+              { math: 'Write out the first two terms and final term to lock down the index count N = hi − lo + 1', explanation: 'Off-by-one errors vanish once endpoints are written explicitly.' },
+              { math: 'Apply Gauss pairing N·(first + last)/2 or shift-subtract (1 − r)S = first − r·last', explanation: 'Every interior term cancels cleanly.' },
+              { math: 'Verify the finite sum against n = 2 or check |r| < 1 before taking n → ∞', explanation: 'A tiny sanity check catches index and sign slips instantly.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'rates' || id === 'related-rates' || /^9709-(?:1\.7|2\.4|3\.4)$|^9231-2\.3$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Instantaneous rate / tangent',
+        linkingPrinciple: 'The chain rule connects coupled rates (dy/dt = (dy/dx)·(dx/dt)) without needing an explicit formula for x(t).',
+        domainGuard: 'Differentiate symbolically BEFORE substituting the snapshot numerical values — constants differentiate to zero!',
+        recommendedId: 'chain-rule',
+        strategyChoices: [
+          { id: 'chain-rule', label: 'Link the quantities geometrically, differentiate implicitly / by chain rule, then substitute the snapshot' },
+          { id: 'explicit-t', label: 'Express the target directly as a function of time t (or parameter u), then differentiate once' },
+          { id: 'early-sub-trap', label: 'Substitute the numerical snapshot value before differentiating' }
+        ],
+        validStrategyIds: ['chain-rule', 'explicit-t'],
+        methods: [
+          {
+            id: 'chain-rule',
+            name: 'Method A · Implicit / chain-rule rate link',
+            whenBest: 'Works even when x(t) is unknown and only its instantaneous rate dx/dt at one instant is given.',
+            tradeOff: 'Must keep track of every factor (e.g. dA/dr = 2πr) and check consistent units.',
+            steps: primarySteps
+          },
+          {
+            id: 'explicit-t',
+            name: 'Method B · Direct parametric expression in t',
+            whenBest: 'Cleanest when r(t) or x(t) has a simple linear formula — you differentiate one single-variable function.',
+            tradeOff: 'Cannot be used when only an instantaneous rate (not the full time trajectory) is known.',
+            steps: [
+              { math: 'Substitute the time-law x(t) directly into the target quantity y(x)', explanation: 'Produces an explicit single-variable function y(t).' },
+              { math: 'Differentiate y(t) with respect to t using power/chain rules', explanation: 'Tracks how fast y changes at every instant.' },
+              { math: 'Evaluate dy/dt at the target instant and verify sign & units', explanation: 'Matches the tangent slope on the live model trace.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'integration' || /^9709-(?:1\.8|2\.5|3\.5)$|^9231-2\.4$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Accumulated total / area',
+        linkingPrinciple: 'The Fundamental Theorem of Calculus evaluates exact accumulation ∫ₐᵇ f(x)dx = F(b) − F(a), while geometry / numerical strips verify signed vs unsigned area.',
+        domainGuard: 'Check whether f(x) changes sign inside [a, b] (split the integral for unsigned area!) and include +C for indefinite antiderivatives.',
+        recommendedId: 'antiderivative',
+        strategyChoices: [
+          { id: 'antiderivative', label: 'Find an exact antiderivative F(x) (by power rule, substitution, or parts) and evaluate F(b) − F(a)' },
+          { id: 'geometric-decomp', label: 'Decompose the region into exact geometric / symmetric pieces or bound it with strips' },
+          { id: 'diff-trap', label: 'Differentiate the rate function instead of integrating it' }
+        ],
+        validStrategyIds: ['antiderivative', 'geometric-decomp'],
+        methods: [
+          {
+            id: 'antiderivative',
+            name: 'Method A · Fundamental Theorem F(b) − F(a)',
+            whenBest: 'Gives exact analytical totals for any polynomial, trig, exponential, or rational integrand.',
+            tradeOff: 'Easy to drop the lower-limit subtraction F(a) (especially when F(0) ≠ 0, like cos 0 = 1 or e⁰ = 1).',
+            steps: primarySteps
+          },
+          {
+            id: 'geometric-decomp',
+            name: 'Method B · Geometric area & symmetry decomposition',
+            whenBest: 'Instant for linear ramps (trapezoids), odd/even symmetry cancellation, and quick upper/lower reasonableness bounds.',
+            tradeOff: 'Only gives exact answers for simple geometric shapes; curved functions still need an antiderivative.',
+            steps: [
+              { math: 'Sketch f(x) on [a, b] and mark any x-intercepts where f(x) changes sign', explanation: 'Separates positive and negative signed contributions.' },
+              { math: 'Compute trapezoid/rectangle area (or exploit even/odd symmetry)', explanation: 'For linear flow a + bt, exact area equals ½(f(a) + f(b))(b − a).' },
+              { math: 'Cross-check F(b) − F(a) against the geometric estimate', explanation: 'Catches missing factors of 1/(n+1) or sign flips immediately.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'exponential' || id === 'decay' || id === 'differential' || /^9709-(?:2\.2|3\.2|3\.8)$|^9231-2\.6$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Decay / equilibrium time or level',
+        linkingPrinciple: 'Exponential change has constant proportional rate (dy/dt = ky); logarithms invert exponentials cleanly into linear equations.',
+        domainGuard: 'Logarithm arguments must stay strictly positive (> 0), and initial conditions (t = 0) uniquely fix the integration constant.',
+        recommendedId: 'log-linearise',
+        strategyChoices: [
+          { id: 'log-linearise', label: 'Isolate the exponential (or separate variables), take natural logs ln(·), and solve linearly' },
+          { id: 'half-life', label: 'Express the target ratio in terms of characteristic time constants / equilibrium gaps' },
+          { id: 'linear-decay-trap', label: 'Assume the quantity drops by a constant fixed amount per second instead of a constant percentage' }
+        ],
+        validStrategyIds: ['log-linearise', 'half-life'],
+        methods: [
+          {
+            id: 'log-linearise',
+            name: 'Method A · Isolate exponential & take natural logs',
+            whenBest: 'Works for any target threshold, exact rate recovery, and separable differential equations.',
+            tradeOff: 'Taking ln of a sum directly (e.g. ln(A + B) ≠ ln A + ln B) is a classic fatal slip — isolate the exponential first.',
+            steps: primarySteps
+          },
+          {
+            id: 'half-life',
+            name: 'Method B · Ratio & equilibrium-gap scaling',
+            whenBest: 'Builds instant mental estimation (1 half-life → 50%, 2 half-lives → 25%, 3 → 12.5%) and checks whether a value approaches equilibrium L.',
+            tradeOff: 'Still uses logarithms for non-power-of-2 ratios, though it immediately bounds the exact answer.',
+            steps: [
+              { math: 'Measure distance from equilibrium: D(t) = |y(t) − L|', explanation: 'Shifts the model so the gap decays purely exponentially D(t) = D₀·e^{−kt}.' },
+              { math: 'Compute the remaining fraction D(t)/D₀ and compare with (½)ⁿ', explanation: 'Immediately brackets the time between integer multiples of half-life ln(2)/k.' },
+              { math: 'Solve −kt = ln(D(t)/D₀) for exact precision', explanation: 'Verify sign: for decay (fraction < 1), ln(fraction) < 0 so t > 0.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (id === 'iteration' || /^9709-(?:2\.6|3\.6)$/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Convergent root α',
+        linkingPrinciple: 'A root of f(x) = 0 is a fixed point of x = g(x); iteration x_{n+1} = g(xₙ) converges locally iff |g′(α)| < 1.',
+        domainGuard: 'Always confirm a sign change f(α − ε)·f(α + ε) < 0 around the rounded root and preserve extra guard digits during iteration.',
+        recommendedId: 'fixed-point',
+        strategyChoices: [
+          { id: 'fixed-point', label: 'Iterate x_{n+1} = g(xₙ) from x₀, keeping guard digits until digits stabilise, then verify by sign change' },
+          { id: 'bracketing', label: 'Bisect an interval [a, b] where f(a) and f(b) have opposite signs to guarantee convergence' },
+          { id: 'early-round-trap', label: 'Round each iterate to 2 decimal places before feeding it into the next step' }
+        ],
+        validStrategyIds: ['fixed-point', 'bracketing'],
+        methods: [
+          {
+            id: 'fixed-point',
+            name: 'Method A · Fixed-point recurrence x_{n+1} = g(xₙ)',
+            whenBest: 'Converges rapidly whenever |g′(α)| is small, often gaining 1–2 correct digits per step.',
+            tradeOff: 'Diverges completely if the rearrangement has |g′(α)| > 1 — always inspect the cobweb/staircase gradient.',
+            steps: primarySteps
+          },
+          {
+            id: 'bracketing',
+            name: 'Method B · Sign-change bracketing (bisection check)',
+            whenBest: 'Guaranteed to verify accuracy to ±0.5×10⁻ᵈ for any continuous function and never diverges.',
+            tradeOff: 'Halves the error interval linearly (needs ~3.3 iterations per extra decimal digit).',
+            steps: [
+              { math: 'Evaluate f(α − 0.005) and f(α + 0.005) for a 2 d.p. candidate root α', explanation: 'Uses the Intermediate Value Theorem for continuous f.' },
+              { math: 'Verify the two values have strictly opposite signs', explanation: 'Proves a true root lies strictly inside [α − 0.005, α + 0.005].' },
+              { math: 'Conclude α is correct to the stated decimal places', explanation: 'Provides rigorous certification beyond merely observing two matching iterates.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    return {
+      target: problem.answers?.map(a => a.label).join(' and ') || 'Target mathematical quantity',
+      linkingPrinciple: 'Connect the given equation to the target quantity through an exact symbolic identity before substituting numbers.',
+      domainGuard: 'Track domain restrictions (radian measure, log arguments > 0, valid root intervals, and rounding only at the end).',
+      recommendedId: 'analytic',
+      strategyChoices: [
+        { id: 'analytic', label: 'Transform the governing equation symbolically first, then evaluate at the target' },
+        { id: 'structural', label: 'Anchor key landmarks (intercepts, symmetry, limiting bounds) to guide and verify the algebra' },
+        { id: 'plug-trap', label: 'Substitute an arbitrary sample number without establishing the linking relationship' }
+      ],
+      validStrategyIds: ['analytic', 'structural'],
+      methods: [
+        {
+          id: 'analytic',
+          name: 'Method A · Exact symbolic derivation',
+          whenBest: 'Gives exact expressions, handles arbitrary parameters, and exposes algebraic cancellation.',
+          tradeOff: 'A single sign or factor slip can hide silently unless cross-checked against the graph.',
+          steps: primarySteps
+        },
+        {
+          id: 'structural',
+          name: 'Method B · Landmark & qualitative structure check',
+          whenBest: 'Essential for verifying root counts, quadrant symmetry, monotonicity, and reasonableness of magnitude.',
+          tradeOff: 'Provides bounds and sanity checks rather than high-precision decimals on its own.',
+          steps: [
+            { math: 'Check boundary values and signs at domain endpoints', explanation: 'Establishes where roots, peaks, or thresholds must lie.' },
+            { math: 'Use symmetry or monotonicity to count valid solutions', explanation: 'Prevents dropping a second root or accepting an out-of-domain branch.' },
+            { math: 'Verify your analytic answer sits inside the structural bounds', explanation: 'Reconciles symbolic work with the live curve on the left.' }
+          ]
+        }
+      ]
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar H: Dynamic Constraint-Shift / Condition Revision ("What Breaks If...?")
+  // Directly fulfils Vision §12: changes a model condition after solving and asks
+  // the learner to identify WHICH steps in the derivation break vs survive!
+  // ---------------------------------------------------------------------------
+  function buildConditionRevision(problem, seed = 1) {
+    if (!problem || !Array.isArray(problem.steps) || problem.steps.length < 3) return null;
+    const steps = problem.steps;
+    const id = String(problem.topicId || problem.id || '').toLowerCase();
+    const sec = String(problem.sectionId || problem.section || '');
+    const group = String(problem.group || '');
+    const kind = String(problem.scene?.kind || '');
+    const byMatch = rx => steps.filter(s => rx.test(`${s.id} ${s.math} ${s.explanation}`.toLowerCase())).map(s => s.id);
+
+    if (id === 'quadratic' || (/^9709-1\.1$/.test(sec) && byMatch(/stationary|concavity|h″|maximum/).length >= 1)) {
+      const broken = steps
+        .filter((s, idx) => idx > 0 && /stationary|concavity|h″|= 0|maximum|peak|vertex|evaluate|substitute/.test(`${s.id} ${s.math} ${s.explanation}`.toLowerCase()))
+        .map(s => s.id);
+      const brokenIds = broken.length ? broken : steps.slice(1).map(s => s.id);
+      const survivingIds = steps.filter(s => !brokenIds.includes(s.id)).map(s => s.id);
+      return {
+        id: 'rev-domain-clip',
+        title: 'Condition shift: Restrict the flight window',
+        changedCondition: 'Suppose the controller cuts power early so the model only applies on 0 ≤ t ≤ 1 s (strictly before the turning point).',
+        prompt: 'Which steps from your original solution no longer locate the maximum height under this restricted domain? Select every step that breaks or stops answering the question.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The derivative formula h′(t) still holds and proves h′(t) > 0 across all of [0, 1]. Because no stationary point lies inside [0, 1], the maximum shifts to the right boundary t = 1 s!',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: the interior stationary point lies outside [0, 1], so solving h′(t) = 0 and evaluating there no longer gives the constrained maximum.'
+            : 'Survives: differentiating h(t) is still valid and shows h′(t) > 0 on [0, 1], pointing to the boundary t = 1.'
+        ]))
+      };
+    }
+
+    if (id === 'intersections') {
+      const brokenIds = byMatch(/factor|roots|domain/);
+      const finalBroken = brokenIds.length ? brokenIds : steps.slice(2).map(s => s.id);
+      const survivingIds = steps.filter(s => !finalBroken.includes(s.id)).map(s => s.id);
+      return {
+        id: 'rev-no-roots',
+        title: 'Condition shift: Lower the straight guide below tangency',
+        changedCondition: 'Suppose the straight guide is shifted downward until the rearranged quadratic has negative discriminant (b² − 4ac < 0).',
+        prompt: 'Select every step in the original reasoning that breaks once the discriminant becomes negative.',
+        brokenStepIds: finalBroken,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'Equating y-values and rearranging to a standard quadratic still hold, but real linear factorisation and real roots vanish — you instead report b² − 4ac < 0 ⇒ 0 real intersections.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          finalBroken.includes(s.id)
+            ? 'Breaks: with b² − 4ac < 0 there are no real factors or real crossing coordinates.'
+            : 'Survives: setting the two y-descriptions equal and collecting terms is still how you test for intersections.'
+        ]))
+      };
+    }
+
+    if (group === 'Mechanics' || kind === 'force' || /^9709-4\.|^9231-3\./.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-friction',
+        title: 'Condition shift: Add kinetic friction μ > 0',
+        changedCondition: 'Suppose the smooth track is replaced by a rough surface with constant opposing friction F_r = μR > 0.',
+        prompt: 'Which steps in your original frictionless derivation must be revised once resistive work / friction enters the system?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'Keep the initial setup/parameters, then subtract friction F_r in ΣF = ma (or subtract resistive work F_r·s from mechanical energy) before solving for acceleration, velocity, or final state.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: net force or conserved mechanical energy changes once opposing friction removes momentum/energy.'
+            : 'Survives: identifying the given system parameters and governing coordinate frame remains the starting point.'
+        ]))
+      };
+    }
+
+    if (group === 'Statistics' || kind === 'distribution' || /^9709-[56]\.|^9231-4\./.test(sec)) {
+      const isCond = id === 'probability' || /without replacement|conditional/i.test(`${problem.title} ${problem.assumptions} ${problem.story}`);
+      const brokenIds = steps.slice(1).map(s => s.id);
+      const survivingIds = [steps[0].id];
+      return {
+        id: 'rev-stats-assumption',
+        title: isCond ? 'Condition shift: Replace the first item before drawing again' : 'Condition shift: Flip to the complementary tail / event',
+        changedCondition: isCond
+          ? 'Suppose the first drawn item IS placed back into the pool before the second draw (independent draws with replacement).'
+          : 'Suppose the question instead asks for the complementary probability (the opposite side of the threshold).',
+        prompt: 'Select every step in the original reasoning whose numerical expression must change under this new condition.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: isCond
+          ? 'The first draw probability is unchanged, but the denominator no longer drops by 1 on the second draw: P(B|A) becomes P(B), simplifying to independent multiplication.'
+          : 'The initial standardisation or model setup survives, while the final lookup/combination flips via the complement rule P(E′) = 1 − P(E).',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? (isCond ? 'Breaks: the conditional second-stage denominator and combined product change when items are replaced.' : 'Breaks: this evaluation uses the original event direction and must be complemented.')
+            : 'Survives: the first-stage setup / standardisation remains the exact foundation.'
+        ]))
+      };
+    }
+
+    if (id === 'functions' || id === 'composition' || /^9709-1\.2$|^9231-1\.2$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-composition-order',
+        title: 'Condition shift: Reverse the transformation order (or remove the one-to-one restriction)',
+        changedCondition: 'Suppose the two functions are applied in the opposite order — f(g(x)) instead of g(f(x)) — using the exact same input x.',
+        prompt: 'Which steps from the original pipeline must be recomputed once the order of composition reverses?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The individual definitions of f and g remain unchanged, but every intermediate output and final composition value changes because composition does not commute in general.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: reversing order feeds a different intermediate output into the outer function.'
+            : 'Survives: identifying the given input and individual function rules remains the starting point.'
+        ]))
+      };
+    }
+
+    if (id === 'radians' || id === 'trigonometry' || id === 'trig' || /^9709-(?:1\.4|1\.5|2\.3|3\.3)$|^9231-2\.1$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-trig-units',
+        title: 'Condition shift: Angles supplied in degrees (or double the interval to 0 ≤ x ≤ 4π)',
+        changedCondition: 'Suppose the angle is supplied in degrees without converting to radians (or the search domain expands to two full cycles).',
+        prompt: 'Select every step whose numerical calculation breaks or becomes incomplete under this changed angle/domain condition.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The governing geometric or trigonometric equation stays valid, but degree values must first be multiplied by π/180 for s = rθ / ½r²θ / calculus, and expanded domains add periodic solutions +2π.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: substituting degrees directly or stopping after one cycle gives wrong magnitudes or misses valid solutions.'
+            : 'Survives: isolating the governing trig relationship or geometric setup still holds.'
+        ]))
+      };
+    }
+
+    if (id === 'geometric' || id === 'arithmetic' || /^9709-1\.6$|^9231-1\.[13]$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-series-divergence',
+        title: 'Condition shift: Common ratio moves to r = 1.2 (|r| ≥ 1)',
+        changedCondition: 'Suppose the multiplicative ratio changes to r = 1.2 so successive terms grow by 20% instead of shrinking.',
+        prompt: 'Which steps from the original reasoning break or must be recalculated once |r| ≥ 1?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The first term and finite recurrence still hold, but finite totals grow exponentially and any infinite sum S∞ = a/(1 − r) is strictly INVALID because rⁿ diverges to ∞.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: ratio-dependent sums change completely, and S∞ = a/(1 − r) is invalid whenever |r| ≥ 1.'
+            : 'Survives: identifying the initial term and progression structure still applies.'
+        ]))
+      };
+    }
+
+    if (id === 'integration' || /^9709-(?:1\.8|2\.5|3\.5)$|^9231-2\.4$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-signed-area',
+        title: 'Condition shift: The curve crosses below the x-axis inside [a, b]',
+        changedCondition: 'Suppose the integrand dips below zero on part of [a, b] and the question asks for total UNSIGNED geometric area.',
+        prompt: 'Select every step that breaks if you evaluate a single definite integral directly across a sign change.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'Your antiderivative F(x) survives intact! However, you must first solve f(x) = 0 to split [a, b] at the root and sum |∫| across each sub-interval so negative regions do not cancel positive ones.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: a single F(b) − F(a) computes signed net area, letting regions below the axis cancel positive area.'
+            : 'Survives: finding the antiderivative F(x) of f(x) is still exact on every sub-interval.'
+        ]))
+      };
+    }
+
+    if (id === 'exponential' || id === 'decay' || id === 'differential' || /^9709-(?:2\.2|3\.2|3\.8)$|^9231-2\.6$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-exp-boundary',
+        title: 'Condition shift: Target level crosses the asymptote (or initial value N₀ changes)',
+        changedCondition: 'Suppose the requested threshold sits beyond the horizontal asymptote (e.g. target ≤ 0 for N₀e^{−kt}), OR the initial value at t = 0 changes.',
+        prompt: 'Which steps from the original derivation break or must be re-solved under this shifted boundary condition?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The differential rate law and general exponential family survive, while the particular constant and logarithm step must be re-checked (and ln(≤ 0) proves no finite time reaches the asymptote).',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: the specific constant or logarithm evaluation changes — and taking ln of a non-positive number is undefined.'
+            : 'Survives: the governing exponential/rate relationship still describes the system.'
+        ]))
+      };
+    }
+
+    if (id === 'iteration' || /^9709-(?:2\.6|3\.6)$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-iteration-diverge',
+        title: 'Condition shift: Rearrangement has |g′(α)| > 1 near the root',
+        changedCondition: 'Suppose the equation f(x) = 0 is rearranged into a different fixed-point formula x = g(x) whose slope satisfies |g′(α)| > 1 near the root.',
+        prompt: 'Which steps in the iterative procedure break when |g′(α)| > 1?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The underlying root of f(x) = 0 is unchanged, but iterates now repel away from α instead of converging — invert or rearrange g(x) so |g′(α)| < 1 (or switch to sign-change bisection).',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: iterates diverge away from the root whenever |g′(α)| > 1, so convergence and rounding checks fail.'
+            : 'Survives: the original equation f(x) = 0 and starting root bracket remain valid.'
+        ]))
+      };
+    }
+
+    if (kind === 'vectors' || kind === 'complex' || /^9709-3\.[79]$|^9231-1\.[23456]$|^9231-2\.2$/.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-singular-parallel',
+        title: 'Condition shift: Direction vectors become parallel (or det M = 0)',
+        changedCondition: 'Suppose the two direction vectors become scalar multiples of each other (or a matrix determinant drops to det M = 0).',
+        prompt: 'Select every step in your original calculation that breaks once linear independence is lost.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'Writing the component equations still holds, but dividing by det M or solving for a unique intersection fails: lines are either parallel (no intersection) or identical (infinitely many), and M⁻¹ does not exist.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: unique inversion or intersection requires det ≠ 0 / non-parallel directions.'
+            : 'Survives: setting up the component or matrix representation remains exact.'
+        ]))
+      };
+    }
+
+    const graph = buildDependencyGraph(problem);
+    const rootIds = graph.nodes.filter(n => n.requires.length === 0).map(n => n.id);
+    const downstreamIds = graph.nodes.filter(n => n.requires.length > 0).map(n => n.id);
+    const survivingIds = rootIds.length && downstreamIds.length ? rootIds : [steps[0].id];
+    const brokenIds = rootIds.length && downstreamIds.length ? downstreamIds : steps.slice(1).map(s => s.id);
+    return {
+      id: 'rev-structural-shift',
+      title: 'Condition shift: Double the target threshold / scaling parameter',
+      changedCondition: 'Suppose a key input or boundary constraint in the model doubles while the governing formula stays the same.',
+      prompt: 'Trace the dependency chain: which steps remain structurally valid (governing definitions/relationships), and which evaluated steps must be recomputed?',
+      brokenStepIds: brokenIds,
+      survivingStepIds: survivingIds,
+      adaptedStrategy: 'Foundational definitions and structural setup survive intact; every downstream step that depends on substituted numbers or boundary conditions must be re-evaluated in dependency order.',
+      stepReasons: Object.fromEntries(steps.map(s => [
+        s.id,
+        brokenIds.includes(s.id)
+          ? 'Must revise: this downstream step depends on earlier substituted values or boundary conditions.'
+          : 'Survives: this foundational setup establishes the governing mathematical relationship before boundary substitution.'
+      ]))
+    };
+  }
+
+  function verifyConditionRevision(revision, selectedStepIds) {
+    if (!revision) return { ok: false, kind: 'invalid', message: 'No condition revision active.' };
+    const selected = new Set(Array.isArray(selectedStepIds) ? selectedStepIds : []);
+    if (!selected.size) {
+      return {
+        ok: false,
+        kind: 'incomplete',
+        hits: [],
+        missed: revision.brokenStepIds.slice(),
+        falsePositives: [],
+        message: 'Select at least one step that breaks or must change under the new condition before checking.'
+      };
+    }
+    const brokenSet = new Set(revision.brokenStepIds);
+    const hits = revision.brokenStepIds.filter(id => selected.has(id));
+    const missed = revision.brokenStepIds.filter(id => !selected.has(id));
+    const falsePositives = [...selected].filter(id => !brokenSet.has(id));
+    const ok = missed.length === 0 && falsePositives.length === 0;
+    let message;
+    if (ok) {
+      message = `Exact structural diagnosis! You pinpointed all ${hits.length} step${hits.length === 1 ? '' : 's'} that break and preserved what stays invariant. ${revision.adaptedStrategy}`;
+    } else if (missed.length && falsePositives.length) {
+      message = `Partially right (${hits.length}/${revision.brokenStepIds.length} broken steps caught): you missed ${missed.length} step${missed.length === 1 ? ' that breaks' : 's that break'} and flagged ${falsePositives.length} step${falsePositives.length === 1 ? ' that actually still holds' : 's that actually still hold'}.`;
+    } else if (missed.length) {
+      message = `Good start (${hits.length}/${revision.brokenStepIds.length}), but ${missed.length} more downstream step${missed.length === 1 ? '' : 's'} also break once that condition changes.`;
+    } else {
+      message = `You caught every broken step, but ${falsePositives.length} selected step${falsePositives.length === 1 ? '' : 's'} actually still survive as valid groundwork!`;
+    }
+    return {
+      ok,
+      kind: ok ? 'exact' : 'partial',
+      hits,
+      missed,
+      falsePositives,
+      errorCode: ok ? null : 'condition-revision',
+      message
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar I: Active 4-Dimension ICAP Reasoning Check (Vision §3)
+  // Rotates across 4 authentic reasoning dimensions computed from the step DAG
+  // & model assumptions: Principle, Prerequisite Dependency, Downstream
+  // Consequence, and Validity Assumption — preventing passive symbol-matching.
+  // ---------------------------------------------------------------------------
+  function buildStepJustificationChallenge(problem, seed = 1) {
+    if (!problem || !Array.isArray(problem.steps) || problem.steps.length < 2) return null;
+    const steps = problem.steps;
+    const graph = buildDependencyGraph(problem);
+    const byId = new Map(graph.nodes.map(n => [n.id, n]));
+    const r = rng(hashSeed(seed) ^ 0x62c1);
+
+    const dims = ['principle'];
+    const depCandidates = graph.nodes.filter(n => n.requires.length > 0 && steps.length >= 3);
+    const consCandidates = graph.nodes.filter(n => n.dependents.length > 0 && steps.length >= 3);
+    if (depCandidates.length) dims.push('dependency');
+    if (consCandidates.length) dims.push('consequence');
+    if (problem.assumptions && String(problem.assumptions).trim().length > 18) dims.push('assumption');
+    const dimension = dims[hashSeed(seed + 7) % dims.length];
+
+    if (dimension === 'dependency') {
+      const target = depCandidates[Math.floor(r() * depCandidates.length)];
+      const reqId = target.requires[0];
+      const reqNode = byId.get(reqId);
+      const nonReqs = graph.nodes.filter(n => n.id !== target.id && !target.requires.includes(n.id));
+      if (reqNode && nonReqs.length >= 2) {
+        const distractors = shuffle(nonReqs, hashSeed(seed) ^ 0x41b7).slice(0, 2).map(n => ({
+          id: `wrong-${n.id}`,
+          label: `${n.math} (${n.explanation})`,
+          correct: false
+        }));
+        return {
+          dimension: 'dependency',
+          badge: 'DEPENDENCY CHECK · WHAT THIS STEP NEEDS',
+          stepId: target.id,
+          stepMath: target.math,
+          prompt: `Which earlier step MUST be established before “${target.math}” can validly be performed?`,
+          options: shuffle([
+            { id: 'correct', label: `${reqNode.math} (${reqNode.explanation})`, correct: true },
+            ...distractors
+          ], hashSeed(seed) ^ 0x88f1),
+          correctId: 'correct',
+          requiresIds: target.requires
+        };
+      }
+    }
+
+    if (dimension === 'consequence') {
+      const target = consCandidates[Math.floor(r() * consCandidates.length)];
+      const depId = target.dependents[0];
+      const depNode = byId.get(depId);
+      const nonDeps = graph.nodes.filter(n => n.id !== target.id && !target.dependents.includes(n.id));
+      if (depNode && nonDeps.length >= 2) {
+        const distractors = shuffle(nonDeps, hashSeed(seed) ^ 0x55a3).slice(0, 2).map(n => ({
+          id: `wrong-${n.id}`,
+          label: `${n.math}`,
+          correct: false
+        }));
+        return {
+          dimension: 'consequence',
+          badge: 'CONSEQUENCE CHECK · WHAT THIS STEP ENABLES',
+          stepId: target.id,
+          stepMath: target.math,
+          prompt: `Which downstream step directly depends on the result of “${target.math}”?`,
+          options: shuffle([
+            { id: 'correct', label: `${depNode.math}`, correct: true },
+            ...distractors
+          ], hashSeed(seed) ^ 0x88f1),
+          correctId: 'correct',
+          requiresIds: target.requires
+        };
+      }
+    }
+
+    if (dimension === 'assumption') {
+      const assumptionText = String(problem.assumptions).trim();
+      const target = steps[Math.floor(r() * steps.length)];
+      const wrongAssumptions = shuffle([
+        'All quantities vary linearly at a constant rate regardless of the stated equation.',
+        'Domain restrictions, units, and boundary conditions can be ignored once an equation is written.',
+        'Any single sample value automatically proves the relationship across all real numbers.'
+      ], hashSeed(seed) ^ 0x39e5).slice(0, 2).map((text, idx) => ({ id: `wrong-a${idx}`, label: text, correct: false }));
+      return {
+        dimension: 'assumption',
+        badge: 'ASSUMPTION CHECK · WHAT PERMITS THIS MODEL',
+        stepId: target.id,
+        stepMath: target.math,
+        prompt: 'Which model assumption makes this mathematical derivation valid here?',
+        options: shuffle([
+          { id: 'correct', label: assumptionText, correct: true },
+          ...wrongAssumptions
+        ], hashSeed(seed) ^ 0x88f1),
+        correctId: 'correct',
+        requiresIds: target.requires || []
+      };
+    }
+
+    // Default: Principle check
+    const candidates = steps.filter(s => Array.isArray(s.requires) && s.requires.length > 0 && s.explanation);
+    const pool = candidates.length ? candidates : steps.filter(s => s.explanation);
+    if (!pool.length) return null;
+    const target = pool[Math.floor(r() * pool.length)];
+    const otherSteps = steps.filter(s => s.id !== target.id && s.explanation && s.explanation !== target.explanation);
+    const distractors = [];
+    for (const s of shuffle(otherSteps, hashSeed(seed) ^ 0x19d3)) {
+      if (distractors.length < 2) {
+        distractors.push({ id: `wrong-${s.id}`, label: s.explanation, correct: false });
+      }
+    }
+    if (distractors.length < 2) {
+      distractors.push({
+        id: 'wrong-coincidence',
+        label: 'Because the numbers on the previous line look similar, regardless of the governing law.',
+        correct: false
+      });
+    }
+    const options = shuffle([
+      { id: 'correct', label: target.explanation, correct: true },
+      ...distractors
+    ], hashSeed(seed) ^ 0x88f1);
+    return {
+      dimension: 'principle',
+      badge: 'PRINCIPLE CHECK · AVOID SYMBOL-MATCHING',
+      stepId: target.id,
+      stepMath: target.math,
+      prompt: `Why is the step “${target.math}” mathematically justified here?`,
+      options,
+      correctId: 'correct',
+      requiresIds: target.requires || []
+    };
+  }
+
+  function verifyStepJustification(challenge, choiceId) {
+    if (!challenge || !choiceId) return { ok: false, message: 'Choose a mathematical answer first.' };
+    const ok = choiceId === challenge.correctId;
+    const correctOpt = challenge.options.find(o => o.id === challenge.correctId);
+    const dim = challenge.dimension || 'principle';
+    const winMsg = dim === 'dependency'
+      ? `Exact dependency trace — “${challenge.stepMath}” requires that prerequisite information before it can run.`
+      : dim === 'consequence'
+        ? `Exact forward trace — “${challenge.stepMath}” feeds directly into “${correctOpt?.label || ''}”.`
+        : dim === 'assumption'
+          ? 'Exact validity check — keeping the model’s assumptions explicit guards against applying a formula outside its domain.'
+          : `Spot on — that causal principle is what makes “${challenge.stepMath}” valid (not just matching repeated symbols).`;
+    const missMsg = dim === 'dependency'
+      ? `Not that link — before “${challenge.stepMath}”, you specifically need: ${correctOpt?.label || ''}`
+      : dim === 'consequence'
+        ? `Not that step — “${challenge.stepMath}” feeds directly into: ${correctOpt?.label || ''}`
+        : dim === 'assumption'
+          ? `Check the model conditions — this derivation relies on: ${correctOpt?.label || ''}`
+          : `Not quite — that explains a different stage. Here, “${challenge.stepMath}” holds because: ${correctOpt?.label || ''}`;
+    return { ok, message: ok ? winMsg : missMsg };
   }
 
   // ---------------------------------------------------------------------------
   // Pillar F: Crisp XSS-Safe Semantic Math Typesetter
   // Escapes HTML first, then formats superscripts, subscripts, square roots,
-  // clean inline fractions, and Greek / calculus operators.
+  // clean inline fractions (with non-breaking parenthesized groups), and symbols.
   // ---------------------------------------------------------------------------
   function formatMathHTML(input) {
     const raw = String(input ?? '');
@@ -3346,6 +5570,8 @@
     out = out.replace(/\b(d[²2]?[a-zA-Z]?)\s*\/\s*(d[a-zA-Z][²2]?)\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
     out = out.replace(/\[([^\[\]]+)\]\s*\/\s*([a-zA-Z0-9]+)\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
     out = out.replace(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
+    // Keep parenthesised fractions like (3/2) atomic so '(' never orphans on a line break
+    out = out.replace(/\((<span class="m-frac">[\s\S]*?<\/span>)\)/g, '<span class="m-group">($1)</span>');
     // Square roots: sqrt(expr) or √(expr) or √2
     out = out.replace(/(?:sqrt|√)\(([^()]+)\)/g, '<span class="m-sqrt"><span class="m-rad">√</span><span class="m-radicand">$1</span></span>');
     out = out.replace(/√([a-zA-Z0-9]+)/g, '<span class="m-sqrt"><span class="m-rad">√</span><span class="m-radicand">$1</span></span>');
@@ -3368,15 +5594,226 @@
     return out;
   }
 
+  // ---------------------------------------------------------------------------
+  // Pillar J: On-Demand Concept Primers & Foundations (Manifesto §4)
+  // Supplies plain-language meaning, notation, domain/assumption rules, one
+  // minimal worked prototype, and the #1 conceptual trap for any scenario so
+  // learners are never dropped cold into jumbled symbols without grounding.
+  // ---------------------------------------------------------------------------
+  function buildConceptPrimer(problem) {
+    const sec = String(problem?.sectionId || problem?.section || '');
+    const blob = `${sec} ${problem?.topicId || ''} ${problem?.title || ''} ${problem?.question || ''} ${problem?.group || ''}`.toLowerCase();
+    const match = (re) => re.test(blob);
+
+    if (match(/9709-6\.2|s2-combinations|linear combination|independent cop/)) {
+      return {
+        eyebrow: 'Concept primer · Combinations of Random Variables',
+        title: 'Scaling one variable vs summing independent copies',
+        meaning: 'Expectation E(·) tracks the average centre and behaves linearly regardless of dependence. Variance Var(·) tracks squared spread around that centre: scaling a single random quantity by k stretches every deviation by k, multiplying variance by k², whereas adding k independent copies lets opposing fluctuations partially cancel so variances simply add.',
+        notation: [
+          'E(aX + b) = a·E(X) + b  (holds whether variables are dependent or independent)',
+          'Var(aX + b) = a²·Var(X)  (shifts +b never alter spread; negative scale still squares positive)',
+          'Var(X₁ ± X₂) = Var(X₁) + Var(X₂)  (ONLY when X₁ and X₂ are independent)'
+        ],
+        assumptions: 'Adding variances across two different variables requires independence. For a single variable scaled by a, dependence is perfect so scale enters squared.',
+        prototype: 'If Var(X) = 4, then Var(3X − 5) = 3²(4) = 36, while Var(X₁ + X₂ + X₃) = 4 + 4 + 4 = 12.',
+        trap: 'Never subtract variances when subtracting independent measurements: Var(X − Y) = Var(X) + Var(Y), because uncertainty from both measurements compounds.'
+      };
+    }
+    if (match(/9709-6\.[45]|9231-4\.[23]|hypothesis|sampling|confidence|type i|central limit|chi-squared|non-parametric/)) {
+      return {
+        eyebrow: 'Concept primer · Statistical Inference & Sampling',
+        title: 'Reasoning from a finite sample to a population claim',
+        meaning: 'A single sample mean X̄ varies from sample to sample with standard error SE = σ/√n. A hypothesis test asks how surprising our observed sample would be IF the null model H₀ were true—not the probability that H₀ itself is true.',
+        notation: [
+          'X̄ ~ N(μ, σ²/n)  with standard error SE = σ / √n',
+          'Test statistic z = (x̄ − μ₀) / (σ / √n)',
+          'Type I error α = P(reject H₀ | H₀ true);  Type II error β = P(fail to reject H₀ | H₁ true)'
+        ],
+        assumptions: 'Check whether population variance σ² is known (z-test) or estimated from the sample (t-test), whether observations are independent, and whether sample size n justifies the Central Limit Theorem.',
+        prototype: 'With μ₀ = 50, σ = 12, n = 16: SE = 12/√16 = 3. Observing x̄ = 56 gives z = (56 − 50)/3 = 2.00 (upper-tail p ≈ 0.023 < 0.05).',
+        trap: 'A p-value is P(data this extreme | H₀), NOT P(H₀ is true). And quadrupling sample size n halves SE (factor √4 = 2), rather than dividing SE by 4.'
+      };
+    }
+    if (match(/9709-5\.|9709-6\.[13]|9231-4\.|probability|binomial|normal|poisson|distribution|counting|histogram|pgf/)) {
+      return {
+        eyebrow: 'Concept primer · Probability & Distributions',
+        title: 'Distinguishing counts, probabilities, and densities',
+        meaning: 'Discrete models assign probability mass directly to integer counts (summing to 1). Continuous models assign probability to INTERVAL AREAS under a density curve f(x), never to the height f(x) at a single point.',
+        notation: [
+          'Discrete: Σ P(X = k) = 1;  Binomial B(n, p) has E = np, Var = np(1 − p)',
+          'Normal standardisation: Z = (X − μ) / σ, with Φ(z) = P(Z ≤ z)',
+          'Conditional probability: P(A | B) = P(A ∩ B) / P(B)'
+        ],
+        assumptions: 'Binomial requires fixed n independent trials with constant p. Poisson models rare independent events at constant rate λ over a fixed interval. Always check whether the second Normal parameter is variance σ² or SD σ.',
+        prototype: 'If X ~ N(20, 9), then σ = √9 = 3 (not 9). Thus P(X ≤ 23) = Φ((23 − 20)/3) = Φ(1) ≈ 0.8413.',
+        trap: 'Mutually exclusive events (P(A ∩ B) = 0) are NOT independent—if one happens, the other cannot! Independence means P(A ∩ B) = P(A)·P(B).'
+      };
+    }
+    if (match(/9709-4\.|9231-3\.|force|momentum|energy|kinematic|projectile|rigid|circular|elastic|restitution|newton/)) {
+      return {
+        eyebrow: 'Concept primer · Mechanics & Physical Models',
+        title: 'Connecting forces, motion, momentum, and energy',
+        meaning: 'Forces govern instantaneous acceleration (F = ma); integrating force over time gives impulse and momentum change (∫F dt = Δp), while integrating force over distance gives work and kinetic energy change (∫F dx = ΔKE).',
+        notation: [
+          'Resultant force: ΣF = m·a  (always resolve along chosen perpendicular axes)',
+          'Impulse–momentum: I = mv − mu  (vector; keep opposite signs explicit)',
+          'Work–energy: W_net = ΔKE + ΔPE + W_friction'
+        ],
+        assumptions: 'Identify the physical idealisations: light inextensible string (equal tension & acceleration), smooth surface (zero friction), constant vs variable acceleration (SUVAT fails if a is not constant!).',
+        prototype: 'A 2 kg block accelerated from rest by 6 N net force over 4 m gains ΔKE = 6 × 4 = 24 J, giving ½(2)v² = 24 ⇒ v = √24 ≈ 4.90 m/s.',
+        trap: 'Never use constant-acceleration SUVAT equations when force or acceleration depends on time, velocity, or position—use calculus (a = dv/dt = v·dv/dx) or energy instead.'
+      };
+    }
+    if (match(/9231-1\.3|9231-2\.2|matrix|matrices|eigen|determinant/)) {
+      return {
+        eyebrow: 'Concept primer · Matrices & Linear Transformations',
+        title: 'Matrices as geometric actions on space',
+        meaning: 'Every 2×2 matrix M acts on the plane by sending the unit basis vectors e₁ = (1, 0) and e₂ = (0, 1) to its columns. Its determinant det(M) is the signed area scale factor, and its eigenvectors are directions that only stretch without rotating.',
+        notation: [
+          'det([[a, b], [c, d]]) = ad − bc  (zero ⇔ singular / collapses area to a line)',
+          'Composition order: BA applies A first, then B (AB ≠ BA in general)',
+          'Eigenvalue equation: Mv = λv  ⇔  det(M − λI) = 0'
+        ],
+        assumptions: 'An inverse matrix M⁻¹ exists if and only if det(M) ≠ 0.',
+        prototype: 'For M = [[2, 1], [0, 3]], det(M) = 2(3) − 1(0) = 6, so any region of area 5 maps to area 5 × 6 = 30.',
+        trap: 'Do not multiply transformations left-to-right: applying A then B produces the matrix product BA, because (BA)x = B(Ax).'
+      };
+    }
+    if (match(/9709-3\.9|9231-2\.5|complex|argand|de moivre/)) {
+      return {
+        eyebrow: 'Concept primer · Complex Numbers & Argand Geometry',
+        title: 'Arithmetic as scaling and rotation',
+        meaning: 'A complex number z = x + iy = r(cos θ + i sin θ) represents both a point (x, y) and a vector of length r at angle θ. Multiplying two complex numbers multiplies their lengths and adds their angles.',
+        notation: [
+          'Modulus |z| = √(x² + y²);  principal argument arg(z) ∈ (−π, π]',
+          'De Moivre’s Theorem: [r(cos θ + i sin θ)]ⁿ = rⁿ(cos nθ + i sin nθ)',
+          'Loci: |z − a| = r (circle),  |z − a| = |z − b| (perpendicular bisector)'
+        ],
+        assumptions: 'Check the quadrant of (x, y) before taking arctan(y/x) so arg(z) lands in the correct quadrant.',
+        prototype: 'If z = −1 + i, |z| = √2 and since (−1, 1) lies in Quadrant II, arg(z) = 3π/4 (not −π/4).',
+        trap: 'Do not take tan⁻¹(y/x) blindly without checking which quadrant (x, y) lies in—Quad II and Quad IV share the same y/x ratio!'
+      };
+    }
+    if (match(/9709-3\.7|9231-1\.6|vector|plane|skew|cross product/)) {
+      return {
+        eyebrow: 'Concept primer · Vectors & 3D Geometry',
+        title: 'Direction, projection, and spatial intersection',
+        meaning: 'Position vectors fix points from an origin, while direction vectors describe displacement. The dot product measures alignment (zero ⇔ perpendicular), and the cross product a × b produces a vector perpendicular to both a and b.',
+        notation: [
+          'Line equation: r = a + λd  (each λ gives one point along the line)',
+          'Dot product: a·b = |a||b|cos θ  (a·b = 0 ⇔ orthogonal)',
+          'Two 3D lines meet ONLY if one pair (λ, μ) satisfies all THREE coordinates (x, y, z)'
+        ],
+        assumptions: 'Two lines in 3D that are not parallel do not automatically intersect—they are usually skew unless all three component equations are simultaneously consistent.',
+        prototype: 'Solve x and y components of r₁(λ) = r₂(μ) for (λ, μ), then substitute BOTH into the z-equation to verify true 3D intersection.',
+        trap: 'Never reuse the same parameter λ on two different lines—use λ for the first line and μ for the second, because they can pass through the crossing point at different parameter values.'
+      };
+    }
+    if (match(/9709-(?:1\.8|2\.5|3\.5)|9231-2\.4|integrat|area|volume|trapezium|accumul/)) {
+      return {
+        eyebrow: 'Concept primer · Integration & Accumulation',
+        title: 'Reconstructing total change from a local rate',
+        meaning: 'Integration reverses differentiation and sums infinitesimal slices f(x) dx. Definite integrals measure SIGNED area (regions below the axis contribute negatively), while indefinite integrals define a whole family shifted by an arbitrary constant +c.',
+        notation: [
+          'Indefinite: ∫f′(x) dx = f(x) + c  (use an initial condition to fix c)',
+          'Definite: ∫_a^b f(x) dx = F(b) − F(a)',
+          'Unsigned total area splits at every x-intercept where f(x) changes sign'
+        ],
+        assumptions: 'Check whether f(x) crosses zero inside [a, b] or has a vertical asymptote (improper integral) before integrating straight across.',
+        prototype: 'For ∫₀² (3x² − 2) dx = [x³ − 2x]₀² = (8 − 4) − 0 = 4 (net signed area).',
+        trap: 'If a question asks for total physical AREA enclosed between a curve and the x-axis, never integrate straight across a root where the curve dips negative—split the integral at the root.'
+      };
+    }
+    if (match(/9709-(?:1\.7|2\.4|3\.4)|9231-2\.3|differentiat|rate|tangent|normal|stationary|optimis/)) {
+      return {
+        eyebrow: 'Concept primer · Differentiation & Rates of Change',
+        title: 'Local slope, turning points, and concavity',
+        meaning: 'The derivative f′(x) measures instantaneous rate of change (tangent slope). Where f′(x) = 0, the graph momentarily flattens at a stationary point; the second derivative f″(x) tells whether it curves downward (maximum) or upward (minimum).',
+        notation: [
+          'Stationary condition: f′(x*) = 0  (NOT f(x*) = 0!)',
+          'Nature check: f″(x*) < 0 ⇒ local max;  f″(x*) > 0 ⇒ local min',
+          'Chain rule: d/dx [f(g(x))] = f′(g(x))·g′(x)'
+        ],
+        assumptions: 'Always check whether the stationary point lies inside the permitted domain, and verify boundary values when optimising on a closed interval.',
+        prototype: 'For h(t) = 4 + 12t − 2t², h′(t) = 12 − 4t = 0 gives t = 3; h″(t) = −4 < 0 confirms a maximum of h(3) = 22.',
+        trap: 'Setting h(t) = 0 finds when height hits the ground—not when the object reaches its peak! Set the velocity h′(t) = 0 to find the peak.'
+      };
+    }
+    if (match(/9709-(?:1\.4|1\.5|2\.3|3\.3)|9231-1\.4|9231-2\.1|radian|trig|wave|polar|hyperbolic/)) {
+      return {
+        eyebrow: 'Concept primer · Circular Measure, Trig & Polar Curves',
+        title: 'Angles in radians and periodic symmetry',
+        meaning: 'Radians measure angle directly as arc length divided by radius (θ = s/r), which makes arc length s = rθ, sector area A = ½r²θ, and calculus derivatives of sin and cos exact without extra conversion factors.',
+        notation: [
+          'Arc s = rθ,  Sector A = ½r²θ  (θ MUST be in radians)',
+          'All solutions in a cycle: sin x = k ⇒ x and π − x;  cos x = k ⇒ ±x',
+          'Polar area: A = ½ ∫ r² dθ'
+        ],
+        assumptions: 'Calculus and arc/sector formulas require radians. Principal inverse-trig outputs give only ONE branch—always generate every solution inside the stated interval.',
+        prototype: 'Solving sin(2x) = ½ on [0, π]: 2x ∈ [0, 2π], so 2x = π/6 or 5π/6 ⇒ x = π/12 or 5π/12.',
+        trap: 'Never stop at the calculator’s single principal value, and remember to adjust the interval for 2x or x − α BEFORE finding all quadrant solutions.'
+      };
+    }
+    if (match(/9709-1\.6|9231-1\.5|9231-1\.7|series|arithmetic|geometric|binomial|summation|induction/)) {
+      return {
+        eyebrow: 'Concept primer · Series, Convergence & Induction',
+        title: 'Individual terms vs accumulated sums',
+        meaning: 'Distinguish the n-th term uₙ from the cumulative sum Sₙ = u₁ + … + uₙ. An infinite geometric series converges to a finite limit S∞ = a/(1 − r) if and only if |r| < 1.',
+        notation: [
+          'Arithmetic: uₙ = a + (n − 1)d;   Sₙ = (n/2)[2a + (n − 1)d]',
+          'Geometric: uₙ = a·rⁿ⁻¹;   Sₙ = a(1 − rⁿ)/(1 − r);   S∞ = a/(1 − r) for |r| < 1',
+          'Induction: prove Base Case (n = 1), then prove P(k) ⇒ P(k + 1)'
+        ],
+        assumptions: 'Check |r| < 1 before writing S∞ = a/(1 − r). For binomial expansions (1 + x)ⁿ with fractional/negative n, verify |x| < 1.',
+        prototype: 'With a = 12 and r = 1/3 (|r| < 1), S∞ = 12 / (1 − 1/3) = 18.',
+        trap: 'Plugging r = 2 into a/(1 − r) yields a meaningless negative number—the infinite sum formula is strictly invalid unless |r| < 1.'
+      };
+    }
+    if (match(/9709-(?:2\.2|3\.2|3\.8)|9231-2\.6|exponential|logarithm|differential/)) {
+      return {
+        eyebrow: 'Concept primer · Exponentials, Logs & Rate Laws',
+        title: 'Multiplicative change and its inverse',
+        meaning: 'Exponentials model processes whose rate of change is proportional to their current size (dy/dt = ky). Logarithms invert exponentiation, turning multiplication into addition and exponents into linear multipliers.',
+        notation: [
+          'ln(ab) = ln a + ln b;   ln(aᵏ) = k·ln a;   e^(ln x) = x  (for x > 0)',
+          'Separable ODE: dy/dt = −ky ⇒ y(t) = y₀·e^(−kt)',
+          'Half-life: t½ = ln(2) / k  (independent of starting amount y₀)'
+        ],
+        assumptions: 'Logarithms are defined only for strictly positive arguments (x > 0). Check that candidate roots keep every log argument positive.',
+        prototype: 'Solve 5·e^(0.2t) = 20: divide first to get e^(0.2t) = 4, then 0.2t = ln(4) ⇒ t = 5 ln(4) ≈ 6.93.',
+        trap: 'ln(a + b) is NOT ln(a) + ln(b)—isolate the exponential or combine log terms before inverting.'
+      };
+    }
+    // Default Pure: Quadratics, Functions, Coordinate Geometry, Algebra, Iteration
+    return {
+      eyebrow: 'Concept primer · Functions, Quadratics & Structure',
+      title: 'Reading structure before manipulating symbols',
+      meaning: 'Different algebraic forms of the same expression reveal different geometric truths: factored form exposes roots, completed-square form exposes turning points and range, and discriminants b² − 4ac count real intersections before solving.',
+      notation: [
+        'Completed square: a(x − h)² + k has vertex at (h, k)',
+        'Discriminant Δ = b² − 4ac:  Δ > 0 (2 roots), Δ = 0 (tangent), Δ < 0 (no real roots)',
+        'Inverse f⁻¹ exists on a domain only if f is one-to-one; graphs reflect across y = x'
+      ],
+      assumptions: 'Always track the permitted domain of x (avoid dividing by zero or taking even roots of negative numbers) and check whether composition order f(g(x)) vs g(f(x)) changes the result.',
+      prototype: 'Rewrite x² − 6x + 11 = (x − 3)² + 2: immediately we see minimum value 2 at x = 3 and no real roots (Δ = 36 − 44 < 0).',
+      trap: 'In f(g(x)), apply the INNER function g first and feed its output into f—never assume f(g(x)) = g(f(x)).'
+    };
+  }
+
   return Object.freeze({
     parseNumber, parseSymbolic, expressionsEquivalent, verifyWorkingLine,
-    gradeDerivativeSketch, verifyDerivationChain,
+    gradeDerivativeSketch, gradeInverseSketch, verifyDerivationChain,
     buildCounterexampleChallenge, verifyCounterexample,
     buildRepresentationBridge,
     buildInverseChallenge, verifyInverseModel,
     buildProofChallenge, verifyProofBuilder,
     buildSynopticInvestigation, verifySynopticInvestigation,
     buildMindsEyeChallenge, verifyMindsEye,
+    buildStrategicComparison,
+    buildConditionRevision, verifyConditionRevision,
+    buildStepJustificationChallenge, verifyStepJustification,
+    buildConceptPrimer,
     formatMathHTML,
     extractStepVisualCue,
     hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers,
