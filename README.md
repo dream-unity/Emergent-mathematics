@@ -9,11 +9,9 @@ The game page is unlisted: absent from the website's homepage, main navigation a
 
 ## Publication
 
-This repository supplies the game at the website page above. Edit the maintained files here and push to `main`. The website's [Sync Emergent Mathematics workflow](https://github.com/dream-unity/Philosophy-of-intelligence/actions/workflows/sync-emergent-mathematics.yml) checks for new revisions approximately every 15 minutes, builds and tests the game, and publishes a successful release. To publish sooner, select **Run workflow** on that workflow's Actions page. A failed check leaves the previous live release in place.
+Edit the game here on `main`. After the build and mathematical tests pass, the release workflow publishes the contents of `emergent-mathematics/` at the root of the `web-release` branch. Older, content-addressed assets from the original website are also available there for previously loaded pages.
 
-GitHub can delay scheduled runs and can disable public-repository schedules after 60 days without repository activity. If synchronization has been disabled, re-enable the workflow in the website repository's Actions tab and run it. The website's `.github/emergent-mathematics-source.json` records the exact imported source commit and per-file hashes.
-
-The source was extracted from `dream-unity/Philosophy-of-intelligence` at commit `e78c704d42e70b591069d75cde5ae6882eef28a3`, game tree `11393387b4e0610df48781b435ebf63e00c7fad6`. The original game remains at `/emergent-mathematics/`. This repository preserves its mathematical code, source layout, curriculum and tests. The parent-site link uses the full website URL so it also works in an optional standalone preview.
+The website mounts that release at both [the current address](https://www.philosophyofintelligence.life/emergentmathematics/) and [the original hyphenated address](https://www.philosophyofintelligence.life/emergent-mathematics/) using Git submodules. Its scheduled workflow checks for new release commits about every 15 minutes and can also be run manually. GitHub Pages fetches the pinned release when it builds the website. Both routes run on the same origin and use the same browser progress key, `poi.emergent-mathematics.v1`.
 
 ## Run and verify
 
@@ -34,22 +32,16 @@ Open `http://localhost:8000/`. The root page redirects to the game in `emergent-
 | `emergent-mathematics/` | Maintained game source, HTML, documentation and generated release assets. |
 | `scripts/build-emergent-mathematics.mjs` | Validates JavaScript and builds content-addressed CSS and JavaScript assets. |
 | `tests/emergent-*.test.cjs` | Mathematical, curriculum, interface-logic and release checks. |
-| `.github/workflows/check.yml` | Runs the build and tests on pushes and pull requests. |
+| `.github/workflows/check.yml` | Builds and tests the game and publishes successful main-branch releases. |
 | `index.html` | Relative entry point for local serving or an optional standalone static preview. |
 
 The source directory is retained so mathematical tests and authoring paths remain stable. Run the release builder after editing maintained CSS or JavaScript, then commit the changed source, generated assets and HTML together.
 
 See [the game's documentation](emergent-mathematics/README.md) for the learning method, curriculum, implementation and coverage evidence.
 
-## Website synchronization
+## Original website material
 
-The integration runs from the website repository and copies the **contents** of this repository's `emergent-mathematics/` into the main website's `emergentmathematics/` directory after verification. This serves the game directly at the website path above. Both this route and the existing hyphenated route are excluded from the website's service-worker cache.
-
-The synchronization uses the public source repository and the website workflow's own scoped token, without adding a cross-repository personal access token. Scheduled checks run at minutes 8, 23, 38 and 53 of each hour; manual dispatch can also trigger an update. A source commit here does not by itself trigger a workflow in the other repository, so publication follows the synchronization run and a successful Pages build. Refer to the website workflow for release status. Make future game changes here: edits directly to the generated `emergentmathematics/` folder in the website repository are replaced by the next synchronization.
-
-Serving the game on the same website origin preserves access to existing browser-local progress, whose storage key remains `poi.emergent-mathematics.v1`. A different page path does not itself change that key. The existing hyphenated route remains available.
-
-Do not copy the website's `CNAME` into this repository or reassign its root custom domain. Standalone GitHub Pages hosting is optional and is not required for same-origin synchronization.
+The maintained game was initially extracted from `dream-unity/Philosophy-of-intelligence` at commit `e78c704d42e70b591069d75cde5ae6882eef28a3`. The remaining website-specific material was collected from `e6c1fcce0157fc0bb7622d7dd21c69133d5517c6`. The [design document](docs/DESIGN_AND_LEARNING_PURPOSE.md) describes the original learning method. The [website archive](archive/website/) preserves earlier assets, site-specific file variants and the retired copy-based publishing setup.
 
 ## Boundaries
 
