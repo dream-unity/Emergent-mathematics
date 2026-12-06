@@ -102,7 +102,7 @@
       push('secant');
       push('riemann');
       push('slopefield');
-      if (/trig|sin|cos|quadrat|9709-1\.[15]/.test(textBlob)) push('argand');
+      if (/polar|argand|complex|de\s*moivre|euler/.test(textBlob)) push('argand');
     }
     return list;
   }
@@ -210,6 +210,7 @@
     let dragStartView = null;
     let stepFocus = null;
     let synthesisOverlay = null;
+    let studioVisual = null;
     let veil = null;
     let sketchPoints = [];
     let sketchRevealed = false;
@@ -1040,6 +1041,429 @@
       }
     }
 
+    function drawSynthesisStudio(rect) {
+      lastForceGeo = null;
+      const ov = synthesisOverlay;
+      const bx = rect.x + 6, by = rect.y + 6, bw = Math.max(120, rect.w - 12), bh = Math.max(120, rect.h - 12);
+      lastPlotBox = { x: bx, y: by, w: bw, h: bh };
+      rounded(bx, by, bw, bh, 11, '#0d1b17', COLORS.grid);
+
+      ctx.save();
+      ctx.beginPath(); ctx.rect(bx - 2, by - 2, bw + 4, bh + 4); ctx.clip();
+
+      if (ov.kind === 'force-equilibrium' && ov.force) {
+        const cx = bx + bw / 2, cy = by + bh * 0.52;
+        const scale = Math.min(bw, bh) / 36;
+        line(bx + 18, cy, bx + bw - 18, cy, COLORS.grid + '80', 1, [3, 4]);
+        line(cx, by + 34, cx, by + bh - 18, COLORS.grid + '80', 1, [3, 4]);
+
+        const f1Tip = [cx + ov.force.f1[0] * scale, cy - ov.force.f1[1] * scale];
+        const f2Tip = [cx + ov.force.f2[0] * scale, cy - ov.force.f2[1] * scale];
+        const wTip = [cx, cy + ov.force.weight * scale];
+        const rTip = [cx + ov.force.resultant[0] * scale, cy - ov.force.resultant[1] * scale];
+
+        arrow(cx, cy, wTip[0], wTip[1], COLORS.blue, 2.6);
+        text(`W = ${ov.force.weight} N`, wTip[0] + 12, wTip[1] - 4, { size: 12, mono: true, color: COLORS.blue });
+
+        arrow(cx, cy, f1Tip[0], f1Tip[1], COLORS.mint, 2.8);
+        circle(f1Tip[0], f1Tip[1], 12, COLORS.mint + '28', COLORS.mint, 1.5);
+        text('F₁', f1Tip[0] - 18, f1Tip[1] - 8, { size: 12.5, mono: true, weight: 600, color: COLORS.mint });
+
+        arrow(cx, cy, f2Tip[0], f2Tip[1], COLORS.gold, 2.8);
+        circle(f2Tip[0], f2Tip[1], 12, COLORS.gold + '28', COLORS.gold, 1.5);
+        text('F₂', f2Tip[0] + 18, f2Tip[1] - 8, { size: 12.5, mono: true, weight: 600, color: COLORS.gold });
+
+        if (ov.force.mag > 0.65) {
+          line(cx, cy, rTip[0], rTip[1], '#e68c6c', 2.4, [5, 4]);
+          circle(rTip[0], rTip[1], 4.5, '#e68c6c');
+          text(`Resultant |R| = ${format(ov.force.mag, 1)} N`, bx + bw - 14, by + 20, { align: 'right', size: 11.5, mono: true, color: '#e68c6c' });
+        } else {
+          circle(cx, cy, 20, COLORS.mint + '26', COLORS.mint, 2);
+          text('EQUILIBRIUM  ΣF ≈ 0', bx + bw - 14, by + 20, { align: 'right', size: 11.5, mono: true, weight: 600, color: COLORS.mint });
+        }
+        circle(cx, cy, 5.5, COLORS.white, COLORS.bg, 1.5);
+        text('INVERSE FORCE STUDIO · DRAG F₁ OR F₂ ARROWHEADS', bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold, maxWidth: bw * 0.58 });
+        lastForceGeo = { cx, cy, scale, f1Tip, f2Tip };
+        ctx.restore();
+        return;
+      }
+
+      if (ov.kind === 'matrix-fit' && Array.isArray(ov.matrix)) {
+        const cx = bx + bw / 2, cy = by + bh * 0.54;
+        const unit = Math.min(bw, bh) / 6.8;
+        const [[m00, m01], [m10, m11]] = ov.matrix;
+        const det = m00 * m11 - m01 * m10;
+        const tr = m00 + m11;
+        const tx = (u, v) => [cx + (m00 * u + m01 * v) * unit, cy - (m10 * u + m11 * v) * unit];
+        line(bx + 18, cy, bx + bw - 18, cy, COLORS.grid + '90', 1);
+        line(cx, by + 34, cx, by + bh - 18, COLORS.grid + '90', 1);
+        for (let k = -2; k <= 2; k++) {
+          const a = tx(k, -2), b2 = tx(k, 2), c = tx(-2, k), d = tx(2, k);
+          line(a[0], a[1], b2[0], b2[1], COLORS.blue + '42', 1);
+          line(c[0], c[1], d[0], d[1], COLORS.blue + '42', 1);
+        }
+        // Unit square ghost
+        const u0 = [cx, cy], u1 = [cx + unit, cy], u12 = [cx + unit, cy - unit], u2 = [cx, cy - unit];
+        ctx.save(); ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(u0[0], u0[1]); ctx.lineTo(u1[0], u1[1]); ctx.lineTo(u12[0], u12[1]); ctx.lineTo(u2[0], u2[1]); ctx.closePath();
+        ctx.strokeStyle = COLORS.dim + '85'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+
+        const o = tx(0, 0), e1 = tx(1, 0), e2 = tx(0, 1), e12 = tx(1, 1);
+        ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(e1[0], e1[1]); ctx.lineTo(e12[0], e12[1]); ctx.lineTo(e2[0], e2[1]); ctx.closePath();
+        ctx.fillStyle = det >= 0 ? COLORS.mint + '2e' : COLORS.gold + '2e'; ctx.fill();
+        ctx.strokeStyle = det >= 0 ? COLORS.mint : COLORS.gold; ctx.lineWidth = 1.6; ctx.stroke();
+        arrow(o[0], o[1], e1[0], e1[1], COLORS.mint, 2.5);
+        arrow(o[0], o[1], e2[0], e2[1], COLORS.gold, 2.5);
+        text('e₁′', e1[0] + 10, e1[1] - 6, { size: 11.5, mono: true, color: COLORS.mint });
+        text('e₂′', e2[0] + 10, e2[1] - 6, { size: 11.5, mono: true, color: COLORS.gold });
+        text(`det = ${format(det, 2)} · tr = ${format(tr, 2)}`, bx + bw - 14, by + 20, { align: 'right', size: 11.5, mono: true, color: COLORS.white });
+        text('INVERSE MATRIX SYNTHESIS STUDIO', bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold });
+        ctx.restore();
+        return;
+      }
+
+      if (ov.kind === 'curve-fit' && typeof ov.fn === 'function') {
+        const dom = ov.domain || { xMin: -2, xMax: 8, yMin: -4, yMax: 16 };
+        const padL = 52, padR = 22, padT = 46, padB = 38;
+        const px0 = bx + padL, py0 = by + padT, pw = Math.max(60, bw - padL - padR), ph = Math.max(60, bh - padT - padB);
+        const mx = v => px0 + (v - dom.xMin) / Math.max(1e-6, dom.xMax - dom.xMin) * pw;
+        const my = v => py0 + ph - (v - dom.yMin) / Math.max(1e-6, dom.yMax - dom.yMin) * ph;
+
+        text('INVERSE SYNTHESIS STUDIO', bx + 14, by + 18, { size: 10.5, weight: 600, color: COLORS.gold });
+        line(bx + bw - 230, by + 18, bx + bw - 214, by + 18, COLORS.gold, 2.5);
+        text('Your model', bx + bw - 208, by + 18, { size: 11, color: COLORS.muted });
+        circle(bx + bw - 114, by + 18, 4.5, COLORS.mint + '30', COLORS.mint, 1.6);
+        text('Target pins', bx + bw - 104, by + 18, { size: 11, color: COLORS.muted });
+
+        for (const yy of niceTicks(dom.yMin, dom.yMax, 4)) {
+          line(px0, my(yy), px0 + pw, my(yy), COLORS.grid + '80', 1, yy === 0 ? [] : [2, 4]);
+          text(format(yy, 2), px0 - 10, my(yy), { align: 'right', size: 11.5, color: COLORS.dim });
+        }
+        for (const xx of niceTicks(dom.xMin, dom.xMax, 5)) {
+          line(mx(xx), py0, mx(xx), py0 + ph, COLORS.grid + '66', 1, xx === 0 ? [] : [2, 4]);
+          text(format(xx, 2), mx(xx), py0 + ph + 16, { align: 'center', size: 11.5, color: COLORS.dim });
+        }
+        line(px0, py0, px0, py0 + ph, COLORS.dim + '85', 1.2);
+        line(px0, py0 + ph, px0 + pw, py0 + ph, COLORS.dim + '85', 1.2);
+
+        // User's live gold curve
+        ctx.save();
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i <= 160; i++) {
+          const xx = dom.xMin + (dom.xMax - dom.xMin) * (i / 160);
+          const yy = call(ov.fn, xx, NaN);
+          if (!Number.isFinite(yy) || yy < dom.yMin - 40 || yy > dom.yMax + 40) { pen = false; continue; }
+          const cxp = mx(xx), cyp = clamp(my(yy), py0 - 8, py0 + ph + 8);
+          if (!pen) { ctx.moveTo(cxp, cyp); pen = true; } else ctx.lineTo(cxp, cyp);
+        }
+        ctx.strokeStyle = COLORS.gold; ctx.lineWidth = 2.8; ctx.lineJoin = 'round'; ctx.stroke();
+        ctx.restore();
+
+        // Mint target pins + residual connectors
+        for (const pin of (ov.targetPins || [])) {
+          const px = mx(pin.x), py = my(pin.y);
+          const curY = call(ov.fn, pin.x, NaN);
+          const close = Number.isFinite(curY) && Math.abs(curY - pin.y) < (dom.yMax - dom.yMin) * 0.035;
+          if (Number.isFinite(curY) && !close) {
+            const cyp = clamp(my(curY), py0, py0 + ph);
+            line(px, py, px, cyp, '#e68c6c99', 1.3, [3, 3]);
+            circle(px, cyp, 3.5, COLORS.gold);
+          }
+          line(px - 9, py, px + 9, py, COLORS.mint + 'cc', 1.4);
+          line(px, py - 9, px, py + 9, COLORS.mint + 'cc', 1.4);
+          circle(px, py, close ? 9 : 6.5, close ? COLORS.mint + '45' : COLORS.mint + '22', COLORS.mint, close ? 2.2 : 1.7);
+          if (pin.label) {
+            const lx = clamp(px, px0 + 54, px0 + pw - 54);
+            const ly = py - 18 < py0 + 10 ? py + 20 : py - 18;
+            rounded(lx - 52, ly - 10, 104, 20, 5, '#0f201ae8', COLORS.mint + '90');
+            text(pin.label, lx, ly, { align: 'center', size: 10.5, mono: true, color: COLORS.mint, maxWidth: 96 });
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawStudioVisual(spec, rect) {
+      const bx = rect.x + 6, by = rect.y + 6, bw = Math.max(120, rect.w - 12), bh = Math.max(120, rect.h - 12);
+      lastPlotBox = { x: bx, y: by, w: bw, h: bh };
+      rounded(bx, by, bw, bh, 11, '#0d1b17', COLORS.grid);
+
+      ctx.save();
+      ctx.beginPath(); ctx.rect(bx - 2, by - 2, bw + 4, bh + 4); ctx.clip();
+
+      const kind = spec.kind || 'synoptic-curve';
+      if (kind === 'synoptic-curve' || kind === 'synoptic-normal') {
+        const padL = 54, padR = 24, padT = 48, padB = 40;
+        const px0 = bx + padL, py0 = by + padT, pw = Math.max(60, bw - padL - padR), ph = Math.max(60, bh - padT - padB);
+        let xMin = finite(spec.xMin, 0), xMax = finite(spec.xMax, 6);
+        let yMin = finite(spec.yMin, 0), yMax = finite(spec.yMax, 10);
+        let curveFn = typeof spec.fn === 'function' ? spec.fn : null;
+        if (kind === 'synoptic-normal') {
+          const mu = finite(spec.mu, 100), sigma = Math.max(0.1, finite(spec.sigma, 10));
+          xMin = mu - 3.6 * sigma; xMax = mu + 3.6 * sigma;
+          yMin = 0; yMax = (1 / (sigma * Math.sqrt(2 * Math.PI))) * 1.18;
+          curveFn = xx => Math.exp(-0.5 * ((xx - mu) / sigma) ** 2) / (sigma * Math.sqrt(2 * Math.PI));
+        }
+        const mx = v => px0 + (v - xMin) / Math.max(1e-6, xMax - xMin) * pw;
+        const my = v => py0 + ph - (v - yMin) / Math.max(1e-6, yMax - yMin) * ph;
+
+        text(`SYNOPTIC MODEL · ${String(spec.label || 'RELATIONSHIP').toUpperCase()}`, bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold, maxWidth: bw - 28 });
+
+        for (const yy of niceTicks(yMin, yMax, 4)) {
+          line(px0, my(yy), px0 + pw, my(yy), COLORS.grid + '75', 1, yy === 0 ? [] : [2, 4]);
+          text(kind === 'synoptic-normal' ? format(yy, 3) : format(yy, 2), px0 - 10, my(yy), { align: 'right', size: 11, color: COLORS.dim });
+        }
+        for (const xx of niceTicks(xMin, xMax, 5)) {
+          line(mx(xx), py0, mx(xx), py0 + ph, COLORS.grid + '60', 1, xx === 0 ? [] : [2, 4]);
+          text(format(xx, 2), mx(xx), py0 + ph + 16, { align: 'center', size: 11, color: COLORS.dim });
+        }
+        line(px0, py0, px0, py0 + ph, COLORS.dim + '85', 1.2);
+        line(px0, py0 + ph, px0 + pw, py0 + ph, COLORS.dim + '85', 1.2);
+        text(spec.xLabel || 'x', px0 + pw / 2, by + bh - 10, { align: 'center', size: 12, color: COLORS.muted });
+        ctx.save(); ctx.translate(bx + 16, py0 + ph / 2); ctx.rotate(-Math.PI / 2);
+        text(spec.yLabel || 'y', 0, 0, { align: 'center', size: 12, color: COLORS.muted }); ctx.restore();
+
+        // Optional tail or integral shading
+        if (kind === 'synoptic-normal' && curveFn && Number.isFinite(spec.threshold)) {
+          const thr = clamp(spec.threshold, xMin, xMax);
+          ctx.beginPath(); ctx.moveTo(mx(thr), my(0));
+          for (let i = 0; i <= 80; i++) {
+            const xx = thr + (xMax - thr) * (i / 80);
+            ctx.lineTo(mx(xx), my(call(curveFn, xx, 0)));
+          }
+          ctx.lineTo(mx(xMax), my(0)); ctx.closePath();
+          ctx.fillStyle = COLORS.gold + '30'; ctx.fill();
+          line(mx(spec.mu), py0, mx(spec.mu), py0 + ph, COLORS.mint + '70', 1.2, [4, 4]);
+          text(`μ = ${format(spec.mu, 1)}`, mx(spec.mu), py0 + 12, { align: 'center', size: 10.5, mono: true, color: COLORS.mint });
+          line(mx(thr), py0, mx(thr), py0 + ph, COLORS.gold, 1.8, [5, 4]);
+          const tx = clamp(mx(thr), px0 + 54, px0 + pw - 54);
+          rounded(tx - 50, py0 + 22, 100, 20, 5, '#0f201ae8', COLORS.gold + '99');
+          text(`x = ${format(thr, 1)}`, tx, py0 + 32, { align: 'center', size: 10.5, mono: true, color: COLORS.gold });
+        } else if (spec.revealed && Array.isArray(spec.shadeArea) && spec.shadeArea.length === 2 && curveFn) {
+          const [a, b2] = spec.shadeArea;
+          const zeroY = clamp(my(0), py0, py0 + ph);
+          ctx.beginPath(); ctx.moveTo(mx(a), zeroY);
+          for (let i = 0; i <= 80; i++) {
+            const xx = a + (b2 - a) * (i / 80);
+            ctx.lineTo(mx(xx), clamp(my(call(curveFn, xx, 0)), py0, py0 + ph));
+          }
+          ctx.lineTo(mx(b2), zeroY); ctx.closePath();
+          ctx.fillStyle = COLORS.blue + '30'; ctx.fill();
+          line(mx(a), py0, mx(a), py0 + ph, COLORS.blue + 'aa', 1.3, [4, 4]);
+          line(mx(b2), py0, mx(b2), py0 + ph, COLORS.blue + 'aa', 1.3, [4, 4]);
+        }
+
+        if (Number.isFinite(spec.asymptote) && spec.asymptote >= yMin && spec.asymptote <= yMax) {
+          const ay = my(spec.asymptote);
+          line(px0, ay, px0 + pw, ay, COLORS.gold + '70', 1.2, [5, 5]);
+          text(`Asymptote y = ${format(spec.asymptote, 1)}`, px0 + pw - 8, ay - 11, { align: 'right', size: 10.5, mono: true, color: COLORS.gold });
+        }
+
+        if (curveFn) {
+          ctx.save(); ctx.beginPath(); let pen = false;
+          for (let i = 0; i <= 160; i++) {
+            const xx = xMin + (xMax - xMin) * (i / 160);
+            const yy = call(curveFn, xx, NaN);
+            if (!Number.isFinite(yy)) { pen = false; continue; }
+            const cxp = mx(xx), cyp = clamp(my(yy), py0 - 6, py0 + ph + 6);
+            if (!pen) { ctx.moveTo(cxp, cyp); pen = true; } else ctx.lineTo(cxp, cyp);
+          }
+          ctx.strokeStyle = COLORS.mint; ctx.lineWidth = 2.6; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore();
+        }
+
+        if (spec.revealed && Number.isFinite(spec.markerX) && curveFn) {
+          const myVal = call(curveFn, spec.markerX, NaN);
+          if (Number.isFinite(myVal)) {
+            const mpx = mx(spec.markerX), mpy = clamp(my(myVal), py0, py0 + ph);
+            line(mpx, py0, mpx, py0 + ph, COLORS.gold + '80', 1.2, [4, 4]);
+            circle(mpx, mpy, 6, COLORS.gold, COLORS.bg, 1.8);
+            const lx = clamp(mpx, px0 + 62, px0 + pw - 62);
+            const ly = mpy - 20 < py0 + 12 ? mpy + 22 : mpy - 20;
+            rounded(lx - 58, ly - 10, 116, 20, 5, '#0f201ae8', COLORS.gold + 'b0');
+            text(`(${format(spec.markerX, 2)}, ${format(myVal, 2)})`, lx, ly, { align: 'center', size: 10.5, mono: true, color: COLORS.gold });
+          }
+        }
+      } else if (kind === 'synoptic-vectors') {
+        const a = spec.a || [2, 1, 2], b2 = spec.b || [1, 2, -2];
+        const cx = bx + bw * 0.42, cy = by + bh * 0.62;
+        const proj = v => [v[0] * 0.88 - v[2] * 0.48, v[1] * 0.92 - v[2] * 0.34];
+        const pa = proj(a), pb = proj(b2);
+        const maxC = Math.max(2, Math.abs(pa[0]), Math.abs(pa[1]), Math.abs(pb[0]), Math.abs(pb[1]));
+        const sc = Math.min(bw * 0.36, bh * 0.36) / maxC;
+        text('SYNOPTIC 3D VECTOR GEOMETRY', bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold });
+        // Reference 3D axes
+        const axX = proj([maxC * 1.1, 0, 0]), axY = proj([0, maxC * 1.1, 0]), axZ = proj([0, 0, maxC * 1.1]);
+        line(cx, cy, cx + axX[0] * sc, cy - axX[1] * sc, COLORS.grid + 'bb', 1, [3, 4]);
+        line(cx, cy, cx + axY[0] * sc, cy - axY[1] * sc, COLORS.grid + 'bb', 1, [3, 4]);
+        line(cx, cy, cx + axZ[0] * sc, cy - axZ[1] * sc, COLORS.grid + 'bb', 1, [3, 4]);
+        text('x', cx + axX[0] * sc + 8, cy - axX[1] * sc, { size: 11, color: COLORS.dim });
+        text('y', cx + axY[0] * sc, cy - axY[1] * sc - 10, { size: 11, color: COLORS.dim });
+        text('z', cx + axZ[0] * sc - 10, cy - axZ[1] * sc + 8, { size: 11, color: COLORS.dim });
+
+        const tipA = [cx + pa[0] * sc, cy - pa[1] * sc];
+        const tipB = [cx + pb[0] * sc, cy - pb[1] * sc];
+        const dotAB = a[0] * b2[0] + a[1] * b2[1] + a[2] * b2[2];
+        const magB2 = Math.max(1e-6, b2[0] ** 2 + b2[1] ** 2 + b2[2] ** 2);
+        const projVec = b2.map(c => c * (dotAB / magB2));
+        const pFoot = proj(projVec);
+        const footPx = [cx + pFoot[0] * sc, cy - pFoot[1] * sc];
+
+        line(tipA[0], tipA[1], footPx[0], footPx[1], COLORS.blue + 'aa', 1.4, [4, 4]);
+        circle(footPx[0], footPx[1], 4, COLORS.blue);
+        arrow(cx, cy, tipA[0], tipA[1], COLORS.mint, 2.8);
+        arrow(cx, cy, tipB[0], tipB[1], COLORS.gold, 2.8);
+        circle(cx, cy, 4, COLORS.white);
+        text(`a = (${a.join(', ')})`, tipA[0] + 10, tipA[1] - 6, { size: 11.5, mono: true, color: COLORS.mint });
+        text(`b = (${b2.join(', ')})`, tipB[0] + 10, tipB[1] + 8, { size: 11.5, mono: true, color: COLORS.gold });
+
+        if (spec.revealed) {
+          const magA = Math.hypot(...a), magB = Math.hypot(...b2);
+          const deg = Math.acos(clamp(dotAB / (magA * magB), -1, 1)) * 180 / Math.PI;
+          rounded(bx + bw - 210, by + 14, 196, 48, 8, '#0f201ae8', COLORS.gold + '90');
+          text(`a·b = ${format(dotAB, 2)}  |a| = ${format(magA, 2)}`, bx + bw - 112, by + 30, { align: 'center', size: 11, mono: true, color: COLORS.mint });
+          text(`θ ≈ ${format(deg, 1)}°  proj = ${format(Math.abs(dotAB) / magB, 2)}`, bx + bw - 112, by + 48, { align: 'center', size: 11, mono: true, color: COLORS.gold });
+        } else {
+          text('Dashed drop-line shows projection of a onto b', bx + 14, by + bh - 16, { size: 11.5, color: COLORS.dim });
+        }
+      } else if (kind === 'synoptic-matrix' && Array.isArray(spec.matrix)) {
+        const [[m00, m01], [m10, m11]] = spec.matrix;
+        const cx = bx + bw / 2, cy = by + bh * 0.56;
+        const maxM = Math.max(2, Math.abs(m00) + Math.abs(m01), Math.abs(m10) + Math.abs(m11));
+        const unit = Math.min(bw, bh) / (maxM * 2.5);
+        const tx = (u, v) => [cx + (m00 * u + m01 * v) * unit, cy - (m10 * u + m11 * v) * unit];
+        text('SYNOPTIC LINEAR TRANSFORMATION', bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold });
+        line(bx + 18, cy, bx + bw - 18, cy, COLORS.grid + '90', 1);
+        line(cx, by + 34, cx, by + bh - 18, COLORS.grid + '90', 1);
+        // Unit square
+        ctx.save(); ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + unit, cy); ctx.lineTo(cx + unit, cy - unit); ctx.lineTo(cx, cy - unit); ctx.closePath();
+        ctx.strokeStyle = COLORS.dim + '90'; ctx.lineWidth = 1.3; ctx.stroke(); ctx.restore();
+        const o = tx(0, 0), e1 = tx(1, 0), e2 = tx(0, 1), e12 = tx(1, 1);
+        const det = m00 * m11 - m01 * m10;
+        ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(e1[0], e1[1]); ctx.lineTo(e12[0], e12[1]); ctx.lineTo(e2[0], e2[1]); ctx.closePath();
+        ctx.fillStyle = det >= 0 ? COLORS.mint + '2d' : COLORS.gold + '2d'; ctx.fill();
+        ctx.strokeStyle = det >= 0 ? COLORS.mint : COLORS.gold; ctx.lineWidth = 1.7; ctx.stroke();
+        arrow(o[0], o[1], e1[0], e1[1], COLORS.mint, 2.5);
+        arrow(o[0], o[1], e2[0], e2[1], COLORS.gold, 2.5);
+        text(`M(e₁) = (${m00}, ${m10})`, e1[0] + 10, e1[1] - 6, { size: 11, mono: true, color: COLORS.mint });
+        text(`M(e₂) = (${m01}, ${m11})`, e2[0] + 10, e2[1] - 6, { size: 11, mono: true, color: COLORS.gold });
+        if (spec.revealed) {
+          text(`det(M) = ${format(det, 2)} · tr(M) = ${format(m00 + m11, 2)}`, bx + bw - 14, by + 20, { align: 'right', size: 11.5, mono: true, color: COLORS.white });
+        } else {
+          text('Unit square (dashed) maps to shaded parallelogram (area = |det M|)', bx + 14, by + bh - 16, { size: 11, color: COLORS.dim });
+        }
+      } else if (kind === 'counterexample') {
+        const ch = spec.challenge || {};
+        const res = spec.result || null;
+        text('CONJECTURE STRESS TEST · LHS vs RHS BALANCE', bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold });
+        rounded(bx + 16, by + 38, bw - 32, 42, 8, '#132620', COLORS.grid);
+        text(ch.claim || 'Test concrete values to break the claim', bx + bw / 2, by + 59, { align: 'center', size: bw < 440 ? 12.5 : 14, mono: true, color: COLORS.white, maxWidth: bw - 52 });
+
+        const hasVals = res && Number.isFinite(res.lhs) && Number.isFinite(res.rhs);
+        const areaTop = by + 98, areaH = Math.max(120, bh - 148);
+        if (hasVals) {
+          const maxMag = Math.max(1, Math.abs(res.lhs), Math.abs(res.rhs)) * 1.18;
+          const zeroX = bx + bw * 0.50;
+          const halfSpan = Math.max(60, bw * 0.34);
+          line(zeroX, areaTop + 12, zeroX, areaTop + areaH - 22, COLORS.dim + '90', 1.4);
+          text('0', zeroX, areaTop + areaH - 8, { align: 'center', size: 11, mono: true, color: COLORS.dim });
+
+          const barH = 34;
+          const yL = areaTop + areaH * 0.28 - barH / 2;
+          const yR = areaTop + areaH * 0.64 - barH / 2;
+          const wL = (res.lhs / maxMag) * halfSpan;
+          const wR = (res.rhs / maxMag) * halfSpan;
+
+          rounded(wL >= 0 ? zeroX : zeroX + wL, yL, Math.max(4, Math.abs(wL)), barH, 6, COLORS.mint + '55', COLORS.mint);
+          rounded(wR >= 0 ? zeroX : zeroX + wR, yR, Math.max(4, Math.abs(wR)), barH, 6, COLORS.gold + '55', COLORS.gold);
+
+          text(`LHS = ${format(res.lhs, 4)}`, bx + 20, yL + barH / 2, { size: 12.5, mono: true, weight: 600, color: COLORS.mint });
+          text(`RHS = ${format(res.rhs, 4)}`, bx + 20, yR + barH / 2, { size: 12.5, mono: true, weight: 600, color: COLORS.gold });
+
+          const diff = Math.abs(res.lhs - res.rhs);
+          const badgeColor = res.ok ? COLORS.mint : (res.domainFail ? '#e68c6c' : COLORS.gold);
+          const badgeText = res.ok
+            ? `DISPROVED · GAP |LHS − RHS| = ${format(diff, 4)}`
+            : res.domainFail
+              ? 'OUTSIDE DOMAIN · CHECK PREMISES'
+              : 'COINCIDENCE · LHS = RHS (TRY NON-TRIVIAL VALUES)';
+          rounded(bx + 16, by + bh - 40, bw - 32, 28, 7, '#11221d', badgeColor);
+          text(badgeText, bx + bw / 2, by + bh - 26, { align: 'center', size: 11.5, mono: true, weight: 600, color: badgeColor, maxWidth: bw - 48 });
+        } else {
+          // Awaiting probe state
+          const cx = bx + bw / 2, cy = areaTop + areaH * 0.48;
+          line(cx - 110, cy, cx + 110, cy, COLORS.gold + '90', 2);
+          circle(cx, cy, 6, COLORS.gold);
+          rounded(cx - 130, cy - 38, 76, 30, 6, COLORS.mint + '1c', COLORS.mint + '88');
+          text('LHS', cx - 92, cy - 23, { align: 'center', size: 12.5, mono: true, weight: 600, color: COLORS.mint });
+          rounded(cx + 54, cy - 38, 76, 30, 6, COLORS.gold + '1c', COLORS.gold + '88');
+          text('RHS', cx + 92, cy - 23, { align: 'center', size: 12.5, mono: true, weight: 600, color: COLORS.gold });
+          text('Enter concrete values on the right to split LHS from RHS', cx, cy + 36, { align: 'center', size: 12.5, color: COLORS.muted, maxWidth: bw - 48 });
+          if (ch.premise) {
+            text(ch.premise, cx, by + bh - 22, { align: 'center', size: 11, mono: true, color: COLORS.dim, maxWidth: bw - 40 });
+          } else if (Array.isArray(ch.variables) && ch.variables.length) {
+            const domLine = ch.variables.map(v => v.domain ? `${v.name}: ${v.domain}` : v.name).join('   ·   ');
+            text(domLine, cx, by + bh - 22, { align: 'center', size: 11, mono: true, color: COLORS.dim, maxWidth: bw - 40 });
+          }
+        }
+      } else if (kind === 'proof') {
+        const ch = spec.challenge || {};
+        const slots = Array.isArray(ch.slots) ? ch.slots : [];
+        const picks = Array.isArray(spec.picks) ? spec.picks : [];
+        const res = spec.result || null;
+        const isInduction = ch.method === 'induction';
+
+        text(`PROOF ARCHITECTURE · ${String(ch.methodLabel || 'DEDUCTIVE CHAIN').toUpperCase()}`, bx + 14, by + 20, { size: 10.5, weight: 600, color: COLORS.gold });
+        rounded(bx + 16, by + 36, bw - 32, 34, 8, '#132620', COLORS.grid);
+        text(ch.theorem || 'Build a logically complete proof chain', bx + bw / 2, by + 53, { align: 'center', size: 12.5, mono: true, color: COLORS.white, maxWidth: bw - 48 });
+
+        const chainX = isInduction && bw > 420 ? bx + 142 : bx + 20;
+        const chainW = (bx + bw - 20) - chainX;
+        const topY = by + 84;
+        const availH = Math.max(120, bh - 104);
+        const count = Math.max(1, slots.length);
+        const gap = 12;
+        const boxH = clamp((availH - gap * (count - 1)) / count, 34, 58);
+
+        if (isInduction && bw > 420) {
+          // Left domino / induction ladder visual
+          const lx = bx + 20, lw = 104;
+          rounded(lx, topY, lw, availH, 9, '#10201b', COLORS.grid);
+          text('INDUCTION', lx + lw / 2, topY + 16, { align: 'center', size: 10, weight: 600, color: COLORS.mint });
+          const rungs = ['n = 1', 'n = k', 'n = k + 1', '∀ n ≥ 1'];
+          rungs.forEach((lbl, idx) => {
+            const ry = topY + 40 + idx * ((availH - 58) / Math.max(1, rungs.length - 1));
+            const lit = Boolean(picks[idx]);
+            const ok = res?.slotResults?.[idx]?.ok;
+            const c = res ? (ok ? COLORS.mint : '#e68c6c') : (lit ? COLORS.gold : COLORS.dim);
+            if (idx > 0) line(lx + lw / 2, ry - 26, lx + lw / 2, ry - 12, c + '88', 1.6);
+            rounded(lx + 14, ry - 12, lw - 28, 24, 5, lit || res ? c + '24' : '#0c1814', c);
+            text(lbl, lx + lw / 2, ry, { align: 'center', size: 10.5, mono: true, weight: 600, color: lit || res ? COLORS.white : COLORS.dim });
+          });
+        }
+
+        slots.forEach((slot, idx) => {
+          const sy = topY + idx * (boxH + gap);
+          const pickId = picks[idx];
+          const chosen = pickId ? (slot.options || []).find(o => o.id === pickId) : null;
+          const sr = res?.slotResults?.[idx];
+          const stroke = sr ? (sr.ok ? COLORS.mint : '#e68c6c') : (chosen ? COLORS.gold : COLORS.grid);
+          const fill = sr ? (sr.ok ? COLORS.mint + '1c' : '#e68c6c1c') : (chosen ? COLORS.gold + '16' : '#10201b');
+          rounded(chainX, sy, chainW, boxH, 8, fill, stroke);
+          const rawHeading = slot.heading || 'Step';
+          const slotTitle = /^\d+\./.test(rawHeading) ? rawHeading : `${idx + 1}. ${rawHeading}`;
+          text(slotTitle, chainX + 12, sy + 14, { size: 10.5, weight: 600, color: sr ? stroke : (chosen ? COLORS.gold : COLORS.mint), maxWidth: chainW - 24 });
+          text(chosen ? chosen.text : 'Awaiting logical link…', chainX + 12, sy + boxH - 14, { size: 11.5, mono: Boolean(chosen), color: chosen ? COLORS.white : COLORS.dim, maxWidth: chainW - 24 });
+          if (idx < count - 1) {
+            const midX = chainX + chainW / 2;
+            line(midX, sy + boxH, midX, sy + boxH + gap, COLORS.dim + '90', 1.4);
+          }
+        });
+      }
+      ctx.restore();
+    }
+
     function plot(s, rect, t) {
       const b = bounds(s), p = s.params || {};
       const discrete = s.kind === 'distribution' && p.discrete;
@@ -1516,6 +1940,18 @@
         return;
       }
       const s = problem.scene, t = currentTime();
+      if (synthesisOverlay) {
+        drawSynthesisStudio({ x: 10, y: 12, w: width - 20, h: height - 24 });
+        readouts = [];
+        drawMindsEyeVeil(s);
+        return;
+      }
+      if (studioVisual) {
+        drawStudioVisual(studioVisual, { x: 10, y: 12, w: width - 20, h: height - 24 });
+        readouts = [];
+        drawMindsEyeVeil(s);
+        return;
+      }
       if(s.fullPlot){
         plot(s,{x:10,y:12,w:width-20,h:height-24},t);
         readouts=getReadouts(s,t);
@@ -1541,7 +1977,7 @@
       drawMindsEyeVeil(s);
     }
     function notify(now = performance.now(), force = false) {
-      if (typeof onFrame !== 'function' || (!force && now - lastNotify < 100)) return;
+      if (typeof onFrame !== 'function' || (!force && now - lastNotify < 48)) return;
       lastNotify = now;
       onFrame({
         progress,
@@ -1800,7 +2236,7 @@
     resize(); frame = requestAnimationFrame(loop);
     return {
       setProblem(next) {
-        problem = next; comparison = null; stepFocus = null; synthesisOverlay = null; veil = null;
+        problem = next; comparison = null; stepFocus = null; synthesisOverlay = null; studioVisual = null; veil = null;
         space3dScenario = parseScenarioVectors3D(next);
         argandScenario = parseScenarioComplex(next);
         argandScale = argandScenario ? argandScenario.scale : 1;
@@ -1810,6 +2246,7 @@
       setComparison(next) { comparison = next || null; dirty = true; draw(); notify(performance.now(), true); },
       setStepFocus(cue) { stepFocus = cue || null; dirty = true; draw(); notify(performance.now(), true); },
       setSynthesisOverlay(overlay) { synthesisOverlay = overlay || null; dirty = true; draw(); notify(performance.now(), true); },
+      setStudioVisual(spec) { studioVisual = spec || null; dirty = true; draw(); notify(performance.now(), true); },
       setVeil(next) { veil = next && next.active ? { ...next, active: true } : null; dirty = true; draw(); notify(performance.now(), true); },
       setSpace3dView(yaw, pitch) {
         if (Number.isFinite(yaw)) space3dView.yaw = yaw;
@@ -1859,7 +2296,7 @@
       setPlaying(value) { if (!problem) return; playing = !!value; if (playing && progress >= 1) progress = 0; previous = 0; dirty = true; notify(performance.now(), true); },
       setSpeed(value) { speed = clamp(finite(Number(value), 1), .1, 4); },
       setReveal(value) { reveal = !!value; dirty = true; draw(); notify(performance.now(), true); },
-      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, hasStepFocus: !!stepFocus, hasSynthesis: !!synthesisOverlay, hasVeil: Boolean(veil && veil.active), space3dView: { ...space3dView }, space3dBound: Boolean(space3dScenario && space3dScenario.bound), argandZ: { ...argandZ }, argandBound: Boolean(argandScenario && argandScenario.bound), instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, sketchCount: sketchPoints.length, sketchRevealed, hasCustomMatrix: !!customMatrix, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
+      getState() { return { progress, time: currentTime(), graphX: currentGraphX(), playing, speed, reveal, hasComparison: !!comparison, hasStepFocus: !!stepFocus, hasSynthesis: !!synthesisOverlay, hasStudioVisual: !!studioVisual, hasVeil: Boolean(veil && veil.active), space3dView: { ...space3dView }, space3dBound: Boolean(space3dScenario && space3dScenario.bound), argandZ: { ...argandZ }, argandBound: Boolean(argandScenario && argandScenario.bound), instrument: { ...instrument }, instrumentReadout: instrumentReadout ? { ...instrumentReadout } : null, sketchCount: sketchPoints.length, sketchRevealed, hasCustomMatrix: !!customMatrix, readouts: readouts.map(v => ({ ...v })), ...parameterReadout() }; },
       destroy() {
         destroyed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); root.removeEventListener?.('resize', resize);
         if (typeof canvas.removeEventListener === 'function') {

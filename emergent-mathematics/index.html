@@ -9,16 +9,16 @@
   <title>Emergent Mathematics · Philosophy of Intelligence</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <!-- emergent-mathematics:assets:start -->
-  <link rel="stylesheet" href="assets/game.a8e7a795b4bc.css">
+  <link rel="stylesheet" href="assets/game.4f0f978100ca.css">
   <script defer src="assets/content-kit.bfcabe78ae5a.js"></script>
-  <script defer src="assets/content.950a293beea9.js"></script>
+  <script defer src="assets/content.95f6487dbae8.js"></script>
   <script defer src="assets/content-pure.34e7af50bb9e.js"></script>
   <script defer src="assets/content-applied.abe4be316036.js"></script>
   <script defer src="assets/content-further.ca16392bd443.js"></script>
-  <script defer src="assets/curriculum.8490a1caa0d1.js"></script>
-  <script defer src="assets/engine.1df223724099.js"></script>
-  <script defer src="assets/scenes.77ebbe98e4d0.js"></script>
-  <script defer src="assets/game.61f287ed9e5b.js"></script>
+  <script defer src="assets/curriculum.2e13e6bdb3f8.js"></script>
+  <script defer src="assets/engine.a9b2cf572da1.js"></script>
+  <script defer src="assets/scenes.7ad2f5dcca26.js"></script>
+  <script defer src="assets/game.43753dad6085.js"></script>
   <!-- emergent-mathematics:assets:end -->
 </head>
 <body>
@@ -42,7 +42,7 @@
         <label class="select-field"><span>Course</span><select id="course-select" aria-label="Course"><option value="mathematics">A-level Mathematics</option><option value="further">Further Mathematics · optional</option></select></label>
         <label class="select-field"><span>Subject</span><select id="section-select" aria-label="Syllabus subject"></select></label>
         <label class="select-field"><span>Exercise</span><select id="topic-select" aria-label="Mathematical exercise"><option value="quadratic">Quadratic maxima</option></select></label>
-        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="synthesize">Shape a model to fit</option><option value="proof">Construct a proof</option><option value="synoptic">Multi-part investigation</option><option value="mindseye">Visualise in your mind’s eye</option><option value="solve">Solve without cards</option></select></label>
+        <label class="select-field"><span>Learning support</span><select id="support-select" aria-label="Learning support"><optgroup label="Core scaffolded progression"><option value="auto">Adapt to my progress</option><option value="arrange">Order all the steps</option><option value="select">Choose the right steps</option><option value="complete">Fill a missing value</option><option value="solve">Solve without cards</option></optgroup><optgroup label="Deep reasoning studios"><option value="critique">Spot the flaw</option><option value="counterexample">Disprove by counterexample</option><option value="synthesize">Shape a model to fit</option><option value="proof">Construct a proof</option><option value="synoptic">Multi-part investigation</option><option value="mindseye">Visualise in your mind’s eye</option></optgroup></select></label>
         <div class="session-status"><span class="eyebrow">Your session</span><strong id="session-label">Scenario 1 <span>/ 6</span></strong><div class="session-dots" id="session-dots" aria-label="Session progress"></div></div>
       </section>
       <div class="course-context"><p id="course-context"></p><div class="course-shortcuts"><button type="button" id="due-revisit-btn" class="text-button revisit-shortcut" hidden>Due for revisit</button><button type="button" id="mixed-review" class="text-button">Independent mixed review</button><button type="button" id="course-settings" class="text-button">Course settings</button></div></div>
@@ -114,6 +114,7 @@
           <div class="cards-workspace" id="cards-workspace">
             <div class="bank-section"><div class="list-heading"><h3>Jumbled steps</h3><span id="bank-count">0 available</span></div><div id="step-bank" class="step-bank" role="group" aria-label="Jumbled mathematical steps"></div></div>
             <div class="sequence-section"><div class="list-heading"><h3>Your reasoning</h3><div class="sequence-tools"><span id="sequence-count">0 steps</span><button type="button" class="text-button" id="clear-sequence">Clear</button></div></div><ol id="step-sequence" class="step-sequence" aria-label="Your ordered reasoning"></ol><div id="empty-sequence" class="empty-sequence"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 8h22v24H9zM15 15h10M15 21h10M15 27h6"/></svg><p>Tap a step above to begin.<span>Build a mathematical explanation, one step at a time.</span></p></div></div>
+            <section id="step-principle-box" class="principle-check-box" hidden aria-label="Check why a step holds mathematically"></section>
           </div>
 
           <section id="critique-workspace" class="critique-workspace" hidden aria-label="Spot the flaw in this proposed solution">
@@ -193,13 +194,18 @@
               <span class="eyebrow" id="me-mid-label">3 · Direction of change at the midpoint</span>
               <div id="me-mid-signs" class="prediction-choices" role="radiogroup" aria-label="Predicted rate of change at midpoint"></div>
             </div>
+            <div class="me-card me-streaming-card" id="me-streaming-card" hidden>
+              <span class="eyebrow" id="me-streaming-eyebrow">4 · Mental streaming forecast (optional bonus)</span>
+              <p class="me-prompt" id="me-streaming-prompt"></p>
+              <div id="me-streaming-choices" class="prediction-choices" role="radiogroup" aria-label="Predicted mental streaming perturbation"></div>
+            </div>
             <div id="me-summary" class="critique-repair" hidden></div>
           </section>
 
           <form id="independent-workspace" class="independent-workspace" hidden novalidate>
-            <div class="plan-prompt" aria-label="Planning checklist before calculating">
-              <span class="eyebrow">Plan before calculating</span>
-              <ul><li>Identify the target quantity</li><li>Choose the linking relationship</li><li>Check domain, units &amp; sign</li></ul>
+            <div class="plan-prompt" id="plan-prompt" aria-label="Strategic method planning before calculating">
+              <span class="eyebrow">Plan your strategy before calculating</span>
+              <div id="strategy-picker" class="strategy-picker"></div>
             </div>
             <label class="working-label" for="working-notes">Work out your own method</label><textarea id="working-notes" rows="5" placeholder="Write your reasoning here, or work on paper. Which relationship connects the givens?"></textarea>
             <p class="microcopy">Your written method is for comparison with the worked solution and can be saved to your Notebook; it is not automatically marked.</p>
@@ -239,6 +245,8 @@
                 <button type="button" role="tab" id="tab-steps" class="view-tab active" aria-selected="true">Steps</button>
                 <button type="button" role="tab" id="tab-dag" class="view-tab" aria-selected="false">Dependency map</button>
                 <button type="button" role="tab" id="tab-bridge" class="view-tab" aria-selected="false">Translate</button>
+                <button type="button" role="tab" id="tab-methods" class="view-tab" aria-selected="false">Compare methods</button>
+                <button type="button" role="tab" id="tab-revision" class="view-tab" aria-selected="false">What breaks if…?</button>
               </div>
             </div>
             <div id="solution-steps-panel">
@@ -257,6 +265,24 @@
               <div class="bridge-actions">
                 <button type="button" class="secondary-button compact-btn" id="bridge-focus-btn">Inspect steepest interval on graph</button>
               </div>
+            </div>
+            <div id="solution-methods-panel" class="methods-panel" hidden>
+              <p class="dag-intro" id="methods-principle"></p>
+              <div id="methods-grid" class="method-compare-grid"></div>
+            </div>
+            <div id="solution-revision-panel" class="revision-panel" hidden>
+              <div class="revision-condition-box">
+                <span class="eyebrow">Dynamic condition shift</span>
+                <h4 id="revision-title">What breaks if the conditions change?</h4>
+                <p id="revision-condition" class="revision-condition"></p>
+                <p id="revision-prompt" class="dag-intro"></p>
+              </div>
+              <div id="revision-steps" class="revision-step-list" role="group" aria-label="Select steps that break under the new condition"></div>
+              <div class="revision-actions">
+                <button type="button" class="secondary-button compact-btn" id="revision-check-btn">Check structural diagnosis</button>
+                <button type="button" class="quiet-button compact" id="revision-reset-btn" hidden>Reset selection</button>
+              </div>
+              <div id="revision-verdict" class="prediction-verdict" role="status" hidden></div>
             </div>
             <section class="method-review" id="method-review" hidden aria-labelledby="method-review-title"><h4 id="method-review-title">Check your written reasoning</h4><p id="method-review-intro"></p><ul id="method-rubric"></ul><div class="review-actions"><button type="button" class="secondary-button" id="method-checked">I checked my method</button><button type="button" class="quiet-button" id="method-revisit">I need to revisit this</button></div><p id="method-review-status" role="status"></p></section>
             <div class="insight-box"><strong>The connection</strong><p id="insight"></p></div>

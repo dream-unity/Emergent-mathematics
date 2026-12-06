@@ -37,7 +37,7 @@
     if(!Number.isFinite(date.getTime()))return '';
     return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
   }
-  function emptyEvidence(){return {attempted:0,clean:0,assisted:0,reviewed:0,skipped:0,written:0,cleanByMode:{arrange:0,select:0,complete:0,solve:0},records:[]};}
+  function emptyEvidence(){return {attempted:0,clean:0,assisted:0,reviewed:0,skipped:0,written:0,cleanByMode:{arrange:0,select:0,complete:0,solve:0,critique:0,counterexample:0,synthesize:0,proof:0,synoptic:0,mindseye:0},records:[]};}
   function safeRecord(record){
     if(!record||typeof record!=='object'||!['arrange','select','complete','critique','counterexample','synthesize','proof','synoptic','mindseye','solve'].includes(record.mode)||!['clean','assisted','reviewed','skipped','written'].includes(record.outcome))return null;
     const date=typeof record.date==='string'?record.date.slice(0,40):'';
@@ -170,6 +170,8 @@
     'logic-gap':{label:'Unjustified proof transition',guidance:'Each deductive line must invoke either an explicit hypothesis, a definition, or a previously established step.'},
     'ecf-cascade':{label:'Carried-forward dependency slip',guidance:'In multi-part questions, verify Part (a) before substituting it forward — an early slip cascades into every downstream part.'},
     'mental-model-gap':{label:'Mental visualisation mismatch',guidance:'Before peeking at the graph, test f(0), end behaviour as x grows, and the sign of f′(x) in your head to anchor the shape.'},
+    'condition-revision':{label:'Condition-shift adaptation',guidance:'When an assumption or domain boundary changes, trace each step from first principles to see which equations still hold and which break.'},
+    'strategy-mismatch':{label:'Strategic method selection',guidance:'Identify the target quantity and governing invariant first — the cleanest method matches the structure of the givens.'},
     calculation:{label:'Numerical evaluation slip',guidance:'Substitute your final value back into the original model equation as a sanity check.'}
   };
   function safeDiagnosticEntry(entry){

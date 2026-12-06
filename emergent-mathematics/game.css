@@ -62,7 +62,7 @@ dialog{max-width:650px;width:calc(100% - 32px);max-height:calc(100dvh - 48px);co
 .scene-wrap{margin:14px -22px 0}
 .scene-wrap canvas{height:clamp(340px,31vw,430px);cursor:crosshair;touch-action:none}
 .scene-legend{display:none}
-.scene-scrub-hint{font-size:.78rem;color:var(--dim);margin:-8px 0 0;line-height:1.45}
+.scene-scrub-hint{font-size:.78rem;color:var(--dim);margin:10px 0 0;line-height:1.45}
 .step-card{min-height:60px;padding:12px 13px}
 .step-bank{gap:8px}
 .step-sequence{gap:8px}
@@ -84,7 +84,7 @@ dialog{max-width:650px;width:calc(100% - 32px);max-height:calc(100dvh - 48px);co
 
 /* Worked solution view toggle & interactive Dependency Map (DAG) */
 .solution-header-row{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.solution-view-tabs{display:inline-flex;gap:4px;padding:3px;background:#0f1f18;border:1px solid #415942;border-radius:8px}
+.solution-view-tabs{display:inline-flex;flex-wrap:wrap;gap:4px;padding:3px;background:#0f1f18;border:1px solid #415942;border-radius:8px}
 .view-tab{min-height:36px;padding:6px 12px;border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:500;border-radius:6px}
 .view-tab:hover:not(:disabled){background:#21372a;color:var(--ink)}
 .view-tab.active{background:var(--lime);color:#182617;font-weight:600}
@@ -407,5 +407,64 @@ dialog{max-width:650px;width:calc(100% - 32px);max-height:calc(100dvh - 48px);co
 .symbolic-preview-label{font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
 .symbolic-preview-lines{display:grid;gap:4px;font:1rem/1.5 Cambria,Georgia,serif;color:var(--lime);overflow-wrap:anywhere}
 
-@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}.synth-constraint{flex-direction:column;gap:4px}.synth-constraint-vals{white-space:normal}.math-key-btn{flex:1 1 auto;text-align:center}}
+.m-group{white-space:nowrap;display:inline-flex;align-items:center}
+
+/* Generative Step Principle Check (ICAP causal check under cards) */
+.principle-check-box{grid-column:1 / -1;margin-top:8px;padding:14px 16px;background:#0f2019;border:1px solid #415b43;border-radius:10px;display:grid;gap:10px}
+.principle-check-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.principle-check-head .eyebrow{color:var(--gold)}
+.principle-check-prompt{margin:0;font-size:.92rem;color:var(--ink);line-height:1.52}
+.principle-check-verdict{margin:0;padding:9px 12px;border-radius:7px;font-size:.86rem;line-height:1.5;background:#162d22;border:1px solid #4c7353;color:#d8ead1}
+.principle-check-verdict.mismatch{background:#30251a;border-color:#987848;color:#ebd8b8}
+
+/* Active Pre-Solve Strategy Picker */
+.strategy-picker{display:grid;gap:10px}
+.strategy-meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.84rem;color:var(--muted);line-height:1.5}
+.strategy-meta strong{color:var(--ink);font-weight:500}
+.strategy-feedback{margin:2px 0 0;padding:9px 12px;border-radius:7px;font-size:.85rem;line-height:1.5;background:#173124;border:1px solid #527c58;color:#d6e9ce}
+.strategy-feedback.warn{background:#34261c;border-color:#9d6f52;color:#f1ccb9}
+
+/* Compare Methods Panel */
+.methods-panel{margin:18px 0 22px}
+.method-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.method-card{padding:15px 16px;background:#10211a;border:1px solid #415c44;border-radius:10px;display:grid;gap:10px;align-content:start}
+.method-card h4{margin:0;font-size:.98rem;font-weight:600;color:var(--lime)}
+.method-meta-row{display:grid;gap:5px;font-size:.83rem;line-height:1.5;color:var(--muted);padding-bottom:8px;border-bottom:1px solid #304736}
+.method-meta-row strong{color:var(--mint);font-weight:500}
+.method-meta-row .tradeoff strong{color:var(--gold)}
+.method-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:mstep}
+.method-steps li{position:relative;padding-left:24px;counter-increment:mstep}
+.method-steps li:before{content:counter(mstep);position:absolute;left:0;top:2px;font-size:.7rem;color:var(--mint);width:17px;height:17px;border:1px solid #4e694a;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.method-step-math{font:1rem/1.45 Cambria,Georgia,serif;color:var(--ink);overflow-wrap:anywhere}
+.method-step-note{margin:3px 0 0;font-size:.8rem;color:var(--dim);line-height:1.5}
+
+/* Dynamic Condition Shift / What Breaks If...? Panel */
+.revision-panel{margin:18px 0 22px;display:grid;gap:13px}
+.revision-condition-box{padding:14px 16px;background:#17281f;border:1px solid #6b7d4e;border-radius:10px}
+.revision-condition-box .eyebrow{color:var(--gold)}
+.revision-condition-box h4{margin:6px 0 6px;font-family:var(--serif);font-size:1.15rem;font-weight:400;color:var(--lime)}
+.revision-condition{margin:0 0 8px;font-size:.94rem;color:var(--ink);line-height:1.55}
+.revision-condition-box .dag-intro{margin:0}
+.revision-step-list{display:grid;gap:8px}
+.revision-step-btn{width:100%;text-align:left;padding:11px 13px;background:#102019;border:1px solid #3f5743;border-radius:9px;display:grid;gap:5px;transition:border-color .15s,background .15s}
+.revision-step-btn:hover:not(:disabled){border-color:#88a879;background:#182e23}
+.revision-step-btn.rev-selected{border-color:var(--gold);background:#2b2717}
+.revision-step-btn.rev-broken{border-color:var(--mint);background:#163124}
+.revision-step-btn.rev-missed{border-color:var(--error);background:#33211b}
+.revision-step-btn.rev-survive{border-color:#445e49;background:#0e1c16;opacity:.88}
+.revision-step-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.revision-step-math{font:1.05rem/1.45 Cambria,Georgia,serif;color:var(--ink);overflow-wrap:anywhere}
+.revision-badge{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.74rem;color:var(--dim);white-space:nowrap}
+.revision-step-btn.rev-selected .revision-badge{color:var(--gold)}
+.revision-step-btn.rev-broken .revision-badge{color:var(--mint)}
+.revision-step-btn.rev-missed .revision-badge{color:var(--error)}
+.revision-reason{font-size:.82rem;color:var(--muted);line-height:1.48}
+.revision-actions{display:flex;gap:10px;flex-wrap:wrap}
+
+/* Stage 2 Mental Streaming card inside Mind's Eye */
+.me-streaming-card{border-color:#647a4d;background:linear-gradient(155deg,#14281f 0%,#0f1f18 100%)}
+.me-streaming-card .eyebrow{color:var(--gold)}
+
+@media(max-width:600px){.scene-wrap canvas{height:450px}.solution-header-row{align-items:flex-start}.transfer-bar{flex-direction:column}.transfer-bar button{width:100%}.notebook-export-wrap{justify-content:stretch}.notebook-export-wrap button{width:100%}.symbolic-row{flex-direction:column}.symbolic-btn{width:100%}.instrument-head{align-items:flex-start}.course-context .course-shortcuts button{margin-left:0}.progress-view-bar{align-items:flex-start}.synth-constraint{flex-direction:column;gap:4px}.synth-constraint-vals{white-space:normal}.math-key-btn{flex:1 1 auto;text-align:center}.method-compare-grid{grid-template-columns:1fr}}
+
 

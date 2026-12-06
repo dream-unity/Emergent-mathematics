@@ -2884,7 +2884,8 @@
 
   // ---------------------------------------------------------------------------
   // Pillar D: Linked Multi-Part (a) -> (b) -> (c) Synoptic Investigations
-  // with genuine Error-Carried-Forward (ECF) method-mark evaluation.
+  // with genuine Error-Carried-Forward (ECF) method-mark evaluation and
+  // synchronised visual specs for the live canvas.
   // ---------------------------------------------------------------------------
   function buildSynopticInvestigation(problem, seed = 1) {
     const rand = rng(hashSeed(seed) ^ 0x4a7b2c);
@@ -2905,6 +2906,28 @@
         id: 'syn-mechanics',
         title: 'Linked braking & energy investigation',
         context: `A ${m} kg trolley enters a braking zone at u = ${u} m/s under a constant opposing force of F = ${brakeF} N (deceleration a = −${decel} m/s²).`,
+        givens: [
+          `Mass m = ${m} kg · Initial velocity u = ${u} m/s`,
+          `Constant braking force F = ${brakeF} N (a = −${decel} m/s²)`,
+          `Velocity model: v(t) = ${u} − ${decel}t until instantaneous rest (v = 0)`
+        ],
+        assumptions: 'Braking force is constant along a straight horizontal track; air resistance is neglected.',
+        visual: {
+          kind: 'synoptic-curve',
+          title: 'Velocity–time braking profile v(t)',
+          xLabel: 'Time t (s)',
+          yLabel: 'Velocity v (m/s)',
+          xMin: 0,
+          xMax: tStop * 1.25,
+          yMin: 0,
+          yMax: u * 1.15,
+          fn: t => Math.max(0, u - decel * t),
+          shadeToX: tStop,
+          shadeLabel: 'Part (b) distance = area under v(t)',
+          markerX: tStop,
+          markerY: 0,
+          markerLabel: 'Part (a) stopping time t*'
+        },
         parts: [
           {
             id: 'a',
@@ -2951,10 +2974,32 @@
       const tailProb = Number((1 - normalCdfApprox(zExact)).toFixed(4));
       const nBatch = pick([200, 400, 500]);
       const expected = Number((nBatch * tailProb).toFixed(1));
+      const pdf = x => Math.exp(-0.5 * ((x - mu) / sig) ** 2) / (sig * Math.sqrt(2 * Math.PI));
       return {
         id: 'syn-stats',
         title: 'Linked Normal standardisation & batch forecast',
         context: `Component lifetimes follow X ~ N(${mu}, ${sig}²). Quality control inspects a threshold at x = ${xCut}.`,
+        givens: [
+          `X ~ N(${mu}, ${sig}²)  (mean μ = ${mu}, standard deviation σ = ${sig})`,
+          `Inspection threshold: x = ${xCut}`,
+          `Batch size for Part (c): N = ${nBatch} independent components`
+        ],
+        assumptions: 'Lifetimes are normally distributed and independent across the batch; use Φ(z) for the standard normal CDF.',
+        visual: {
+          kind: 'synoptic-normal',
+          title: `Normal density X ~ N(${mu}, ${sig}²)`,
+          xLabel: 'Lifetime x',
+          yLabel: 'Density f(x)',
+          xMin: mu - 3.4 * sig,
+          xMax: mu + 3.4 * sig,
+          yMin: 0,
+          yMax: pdf(mu) * 1.18,
+          mu,
+          sig,
+          xCut,
+          fn: pdf,
+          markerLabel: `Threshold x = ${xCut}`
+        },
         parts: [
           {
             id: 'a',
@@ -3005,6 +3050,23 @@
         id: 'syn-vectors',
         title: 'Linked 3D vector geometry investigation',
         context: `Two displacement vectors in 3D space are a = (${aVec.join(', ')}) (|a| = ${magA}) and b = (${bVec.join(', ')}) (|b| = ${magB}).`,
+        givens: [
+          `a = (${aVec.join(', ')}),  |a| = ${magA}`,
+          `b = (${bVec.join(', ')}),  |b| = ${magB}`,
+          `a · b = |a||b| cos θ`
+        ],
+        assumptions: 'Vectors share a common Cartesian origin in ℝ³ with orthonormal basis i, j, k.',
+        visual: {
+          kind: 'synoptic-vectors',
+          title: 'Vector angle & scalar projection geometry',
+          a: aVec,
+          b: bVec,
+          magA,
+          magB,
+          dot,
+          angleDeg,
+          proj
+        },
         parts: [
           {
             id: 'a',
@@ -3046,17 +3108,172 @@
       };
     }
 
-    // 4. Default Pure / Calculus / Quadratics: Stationary Point -> Peak Value -> Definite Area
+    // 4. Exponential Decay & Differential Equations (P2 2.2 / P3 3.2, 3.8)
+    if (problem?.scene?.kind === 'decay' || /^(?:9709-2\.2|9709-3\.2|9709-3\.8)$/.test(sec)) {
+      const y0 = pick([80, 100, 120]);
+      const k = pick([0.2, 0.25, 0.5]);
+      const tHalf = Number((Math.LN2 / k).toFixed(3));
+      const rateAtHalf = Number((-k * (y0 / 2)).toFixed(2));
+      const totalArea = Number((y0 / k).toFixed(2));
+      return {
+        id: 'syn-exponential',
+        title: 'Linked exponential decay, rate & total accumulation',
+        context: `A decaying quantity satisfies N(t) = ${y0}·e^{−${k}t} for t ≥ 0 (so dN/dt = −${k}N).`,
+        givens: [
+          `N(t) = ${y0}·e^{−${k}t},  t ≥ 0`,
+          `Initial amount N(0) = ${y0} · Decay constant k = ${k}`,
+          `Rate equation: dN/dt = −${k}·N(t)`
+        ],
+        assumptions: 'Continuous first-order decay with constant proportionality k > 0 for all t ≥ 0.',
+        visual: {
+          kind: 'synoptic-curve',
+          title: `Exponential decay N(t) = ${y0}·e^{−${k}t}`,
+          xLabel: 'Time t',
+          yLabel: 'Amount N(t)',
+          xMin: 0,
+          xMax: Math.max(8, tHalf * 3.2),
+          yMin: 0,
+          yMax: y0 * 1.12,
+          fn: t => y0 * Math.exp(-k * t),
+          shadeToX: Math.max(8, tHalf * 3.2),
+          shadeLabel: 'Total integral ∫₀^∞ N(t) dt',
+          markerX: tHalf,
+          markerY: y0 / 2,
+          markerLabel: 'Part (a) half-life t½'
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: `Find the half-life t½ when N(t½) = ${y0 / 2} (give at least 2 d.p.).`,
+            unit: '',
+            precision: 2,
+            exactValue: tHalf,
+            hint: `Solve e^{−${k}t½} = 1/2 ⇒ t½ = ln(2) / ${k}.`,
+            explanation: `t½ = ln(2) / ${k} ≈ ${tHalf.toFixed(2)}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: 'Using your half-life t½ from Part (a), compute the instantaneous rate of change N′(t½) = −k·N(t½).',
+            unit: '',
+            precision: 2,
+            exactValue: rateAtHalf,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? -k * y0 * Math.exp(-k * prev.a) : NaN,
+            hint: `Evaluate −${k} × ${y0}·e^{−${k}·t½} (which simplifies to −${k} × ${y0 / 2} at the exact half-life).`,
+            explanation: `N′(t½) = −${k} × ${y0 / 2} = ${rateAtHalf}.`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            prompt: 'Evaluate the improper total accumulation ∫₀^∞ N(t) dt = N(0) / k (notice how it links to t½ / ln 2).',
+            unit: '',
+            precision: 1,
+            exactValue: totalArea,
+            ecfEvaluate: prev => Number.isFinite(prev.a) && prev.a > 0 ? y0 * (prev.a / Math.LN2) : NaN,
+            hint: `Since ∫₀^∞ e^{−kt} dt = 1/k, multiply N(0) = ${y0} by 1/${k} (or by t½ / ln 2).`,
+            explanation: `∫₀^∞ ${y0}e^{−${k}t} dt = ${y0}/${k} = ${totalArea}.`
+          }
+        ]
+      };
+    }
+
+    // 5. Further Mathematics Matrices (9231-1.3): Determinant -> Area Image -> Characteristic Value
+    if (/^9231-1\.3$/.test(sec)) {
+      const a = pick([3, 4]), d = pick([2, 5]), b = pick([1, 2]), c = 1;
+      const det = a * d - b * c;
+      const tr = a + d;
+      const baseArea = pick([4, 6, 8]);
+      const imgArea = Math.abs(det) * baseArea;
+      return {
+        id: 'syn-matrix',
+        title: 'Linked matrix invariant & area-scaling investigation',
+        context: `A 2×2 linear transformation is represented by M = [[${a}, ${b}], [${c}, ${d}]].`,
+        givens: [
+          `M = [[${a}, ${b}], [${c}, ${d}]]`,
+          `Original polygon area A₀ = ${baseArea} square units`,
+          `Characteristic polynomial: p(λ) = λ² − tr(M)·λ + det(M)`
+        ],
+        assumptions: 'M acts on vectors in ℝ² relative to the standard orthonormal basis.',
+        visual: {
+          kind: 'synoptic-matrix',
+          title: `Linear map M = [[${a}, ${b}], [${c}, ${d}]]`,
+          matrix: [[a, b], [c, d]],
+          det,
+          tr
+        },
+        parts: [
+          {
+            id: 'a',
+            label: 'Part (a)',
+            prompt: 'Calculate the determinant det(M) = ad − bc.',
+            unit: '',
+            precision: 2,
+            exactValue: det,
+            hint: `Compute (${a})(${d}) − (${b})(${c}).`,
+            explanation: `det(M) = ${a}×${d} − ${b}×${c} = ${det}.`
+          },
+          {
+            id: 'b',
+            label: 'Part (b)',
+            prompt: `A polygon of area ${baseArea} is mapped by M. Using your det(M) from Part (a), find the image area |det(M)|·A₀.`,
+            unit: 'units²',
+            precision: 2,
+            exactValue: imgArea,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? Math.abs(prev.a) * baseArea : NaN,
+            hint: `Multiply |det(M)| by ${baseArea}.`,
+            explanation: `Image area = |${det}| × ${baseArea} = ${imgArea} units².`
+          },
+          {
+            id: 'c',
+            label: 'Part (c)',
+            prompt: 'Using your det(M) from Part (a) and tr(M) = a + d, evaluate the characteristic polynomial p(1) = 1² − tr(M)·1 + det(M).',
+            unit: '',
+            precision: 2,
+            exactValue: 1 - tr + det,
+            ecfEvaluate: prev => Number.isFinite(prev.a) ? 1 - tr + prev.a : NaN,
+            hint: `Compute tr(M) = ${a} + ${d} = ${tr}, then evaluate 1 − ${tr} + det(M).`,
+            explanation: `p(1) = 1 − ${tr} + ${det} = ${1 - tr + det}.`
+          }
+        ]
+      };
+    }
+
+    // 6. Default Pure / Calculus / Quadratics: Stationary Point -> Peak Value -> Definite Area
     const aCoeff = pick([1, 2]);
     const xStar = pick([2, 3, 4]);
     const bCoeff = 2 * aCoeff * xStar;
     const cCoeff = pick([3, 5, 6]);
     const yStar = -aCoeff * xStar * xStar + bCoeff * xStar + cCoeff;
     const areaExact = Number(((-aCoeff / 3) * xStar ** 3 + (bCoeff / 2) * xStar ** 2 + cCoeff * xStar).toFixed(3));
+    const aTerm = aCoeff === 1 ? '−x²' : `−${aCoeff}x²`;
+    const xEnd = (bCoeff + Math.sqrt(bCoeff * bCoeff + 4 * aCoeff * cCoeff)) / (2 * aCoeff);
     return {
       id: 'syn-calculus',
       title: 'Linked calculus optimisation & accumulation investigation',
-      context: `A curved profile follows f(x) = −${aCoeff}x² + ${bCoeff}x + ${cCoeff} for x ≥ 0.`,
+      context: `A curved profile follows f(x) = ${aTerm} + ${bCoeff}x + ${cCoeff} for x ≥ 0.`,
+      givens: [
+        `f(x) = ${aTerm} + ${bCoeff}x + ${cCoeff},  x ≥ 0`,
+        `Part (a) locates the stationary point x* where f′(x*) = 0`,
+        `Parts (b)–(c) evaluate peak height f(x*) and definite area ∫₀^{x*} f(x) dx`
+      ],
+      assumptions: 'f is smooth on x ≥ 0 with constant downward concavity f″(x) < 0.',
+      visual: {
+        kind: 'synoptic-curve',
+        title: `Profile f(x) = ${aTerm} + ${bCoeff}x + ${cCoeff}`,
+        xLabel: 'x',
+        yLabel: 'f(x)',
+        xMin: 0,
+        xMax: Math.max(xStar * 2 + 0.5, xEnd),
+        yMin: 0,
+        yMax: yStar * 1.15,
+        fn: x => -aCoeff * x * x + bCoeff * x + cCoeff,
+        shadeToX: xStar,
+        shadeLabel: 'Part (c) area ∫₀^{x*} f(x) dx',
+        markerX: xStar,
+        markerY: yStar,
+        markerLabel: 'Part (a)/(b) Peak (x*, y*)'
+      },
       parts: [
         {
           id: 'a',
@@ -3076,7 +3293,7 @@
           precision: 2,
           exactValue: yStar,
           ecfEvaluate: prev => Number.isFinite(prev.a) ? (-aCoeff * prev.a * prev.a + bCoeff * prev.a + cCoeff) : NaN,
-          hint: `Evaluate f(x*) = −${aCoeff}(x*)² + ${bCoeff}(x*) + ${cCoeff} using your Part (a) value.`,
+          hint: `Evaluate f(x*) = ${aTerm.replace('x', '(x*)')} + ${bCoeff}(x*) + ${cCoeff} using your Part (a) value.`,
           explanation: `f(${xStar}) = −${aCoeff}(${xStar}²) + ${bCoeff}(${xStar}) + ${cCoeff} = ${yStar}.`
         },
         {
@@ -3154,6 +3371,7 @@
         } else {
           anyEarlierWrong = true;
           const diag = classifyNumericError(val, part.exactValue);
+          const diagCue = diag?.cue || diag?.message || '';
           parts.push({
             id: part.id,
             label: part.label,
@@ -3161,7 +3379,9 @@
             submitted: val,
             expected: part.exactValue,
             errorCode: diag?.code || 'calculation',
-            message: diag ? `${part.label}: ${diag.message}` : `${part.label} does not match yet. ${part.hint}`
+            message: diagCue
+              ? `${part.label}: ${diagCue} ${part.hint}`
+              : `${part.label} does not match yet. ${part.hint}`
           });
         }
       }
@@ -3285,6 +3505,21 @@
       shapeOptions[0] = { id: trueShape, label: trueShape === 'oscillating' ? 'Oscillates through multiple turning points' : 'Rises to an interior peak (maximum), then falls' };
     }
 
+    // Stage 2: Mental Streaming perturbation forecast (Vision §8 Wave Psiduction)
+    const variation = problem?.variation || (problem?.scene?.curves?.length ? buildDomainVariation(problem) : null);
+    let streaming = null;
+    if (variation && Array.isArray(variation.predictionOptions) && variation.predictionOptions.length >= 2 && variation.parameter) {
+      streaming = {
+        title: variation.title,
+        prompt: variation.prompt,
+        testValue: variation.parameter.test,
+        options: shuffle(variation.predictionOptions, hashSeed(seed) ^ 0x71e9),
+        correctId: variation.correctPrediction,
+        explain: () => variation.explain(variation.parameter.test),
+        evaluate: () => variation.evaluate(variation.parameter.test)
+      };
+    }
+
     return {
       xMin,
       xMax,
@@ -3297,7 +3532,8 @@
       trueLandmarkY: Number(landmarkPt.y.toFixed(2)),
       midX: Number(midX.toFixed(2)),
       trueMidSign,
-      midSlope: Number(midSlope.toFixed(2))
+      midSlope: Number(midSlope.toFixed(2)),
+      streaming
     };
   }
 
@@ -3311,33 +3547,461 @@
     const landmarkErr = Math.abs(predU - challenge.trueLandmarkU);
     const landmarkOk = landmarkErr <= 0.16;
     const midOk = answers.midSign === challenge.trueMidSign;
-    const score = Number(shapeOk) + Number(landmarkOk) + Number(midOk);
-    const ok = score >= 2;
+    const hasStreamChoice = Boolean(challenge.streaming && answers.streamingChoice);
+    const streamingOk = hasStreamChoice ? answers.streamingChoice === challenge.streaming.correctId : null;
+    const score = Number(shapeOk) + Number(landmarkOk) + Number(midOk) + (streamingOk === true ? 1 : 0);
+    const total = hasStreamChoice ? 4 : 3;
+    const ok = hasStreamChoice ? score >= 3 : score >= 2;
     const predX = Number((challenge.xMin + predU * (challenge.xMax - challenge.xMin)).toFixed(2));
+    const streamingExplain = hasStreamChoice ? challenge.streaming.explain() : null;
+    const streamingComparison = hasStreamChoice ? challenge.streaming.evaluate() : null;
     return {
       ok,
       kind: ok ? 'confirmed' : 'surprise',
       score,
-      total: 3,
+      total,
       shapeOk,
       landmarkOk,
       midOk,
+      streamingOk,
+      streamingExplain,
+      streamingComparison,
       predX,
       trueX: challenge.trueLandmarkX,
       trueY: challenge.trueLandmarkY,
       errorCode: ok ? null : 'mental-model-gap',
-      message: score === 3
-        ? `Sharp Mind’s Eye (3/3)! Your mental image matched the shape, landmark (${challenge.trueLandmarkX}), and midpoint slope cleanly.`
+      message: score === total
+        ? `Sharp Mind’s Eye (${score}/${total})! Your mental image matched the shape, landmark (${challenge.trueLandmarkX}), midpoint slope${hasStreamChoice ? ', and streaming perturbation' : ''} cleanly.`
         : ok
-          ? `Strong mental forecast (${score}/3)! The veil is lifted — compare your predicted landmark (${predX}) against the true landmark (${challenge.trueLandmarkX}) on the live graph.`
-          : `Useful surprise (${score}/3) — watch the unveiled graph closely! The true landmark sits at ${challenge.trueLandmarkX} and the midpoint slope is ${challenge.trueMidSign} (${challenge.midSlope}).`
+          ? `Strong mental forecast (${score}/${total})! The veil is lifted — compare your predicted landmark (${predX}) against the true landmark (${challenge.trueLandmarkX}) on the live graph.`
+          : `Useful surprise (${score}/${total}) — watch the unveiled graph closely! The true landmark sits at ${challenge.trueLandmarkX} and the midpoint slope is ${challenge.trueMidSign} (${challenge.midSlope}).`
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar G: Strategic Method Comparison & Active Pre-Solve Planning (Vision §1 & §5)
+  // Generates two distinct valid mathematical strategies for the active scenario,
+  // plus an active pre-solve strategic commitment for Independent mode.
+  // ---------------------------------------------------------------------------
+  function buildStrategicComparison(problem) {
+    if (!problem) return null;
+    const id = String(problem.topicId || problem.id || '').toLowerCase();
+    const sec = String(problem.sectionId || problem.section || '');
+    const group = String(problem.group || '');
+    const kind = String(problem.scene?.kind || '');
+    const givensText = (problem.givens || []).join(' ');
+    const primarySteps = (problem.steps || []).map(s => ({ math: s.math, explanation: s.explanation }));
+
+    if (id === 'quadratic' || (/^9709-1\.1$/.test(sec) && /max|min|peak|vertex|turning/i.test(`${problem.question} ${problem.title}`))) {
+      const m = givensText.replace(/−/g, '-').match(/h\(t\)\s*=\s*(-?\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)t\s*-\s*(\d*(?:\.\d+)?)t/);
+      let altSteps;
+      if (m) {
+        const h0 = Number(m[1]), u = Number(m[2]), b = m[3] ? Number(m[3]) : 1;
+        const p = u / (2 * b), maxH = h0 + b * p * p;
+        const pStr = Number(p.toFixed(2)), maxStr = Number(maxH.toFixed(2));
+        const bStr = b === 1 ? '' : String(b);
+        altSteps = [
+          { math: `h(t) = ${h0} − ${bStr}(t² − ${Number((u / b).toFixed(2))}t)`, explanation: 'Factor out the negative leading coefficient from the t terms.' },
+          { math: `h(t) = ${h0} − ${bStr}[(t − ${pStr})² − ${Number((p * p).toFixed(2))}]`, explanation: 'Complete the square inside the bracket to isolate the squared deviation from symmetry.' },
+          { math: `h(t) = ${maxStr} − ${bStr}(t − ${pStr})²`, explanation: 'Simplify into vertex form: the squared term is always ≥ 0.' },
+          { math: `Maximum is ${maxStr} m at t = ${pStr} s`, explanation: 'Because −(t − p)² ≤ 0 for all real t, the vertex is immediately a global maximum — no second derivative needed!' }
+        ];
+      } else {
+        altSteps = [
+          { math: 'Rewrite in vertex form a(x − p)² + q', explanation: 'Complete the square to isolate the axis of symmetry x = p.' },
+          { math: 'Read the turning point directly as (p, q)', explanation: 'Because (x − p)² ≥ 0 everywhere, the sign of a proves maximum vs minimum globally.' }
+        ];
+      }
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Turning point coordinates',
+        linkingPrinciple: 'A quadratic turning point is both a zero-gradient point (f′ = 0) and the unique axis of symmetry of a completed square.',
+        domainGuard: 'Verify the turning point lies inside the physical domain (t ≥ 0) before accepting it.',
+        recommendedId: 'calculus',
+        strategyChoices: [
+          { id: 'calculus', label: 'Differentiate h′(t) = 0 and check concavity h″(t) < 0' },
+          { id: 'square', label: 'Complete the square h(t) = h_max − b(t − t*)² to read the vertex directly' },
+          { id: 'roots-trap', label: 'Set h(t) = 0 to find where height vanishes (finds landing time, not maximum)' }
+        ],
+        validStrategyIds: ['calculus', 'square'],
+        methods: [
+          {
+            id: 'calculus',
+            name: 'Method A · Calculus (zero rate of change)',
+            whenBest: 'Generalises cleanly to cubics, trig, and exponential models where completing the square does not exist.',
+            tradeOff: 'Requires a second-derivative or sign-change check to prove the stationary point is a maximum.',
+            steps: primarySteps
+          },
+          {
+            id: 'square',
+            name: 'Method B · Completing the square (algebraic structure)',
+            whenBest: 'Fastest for quadratics and proves global optimality immediately without calculus.',
+            tradeOff: 'Specific to quadratic forms; can get fraction-heavy when the leading coefficient is awkward.',
+            steps: altSteps
+          }
+        ]
+      };
+    }
+
+    if (group === 'Mechanics' || kind === 'force' || /^9709-4\.|^9231-3\./.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Motion / force quantity',
+        linkingPrinciple: 'Newton’s Second Law (ΣF = ma) links forces to time via acceleration, while Work–Energy (ΔKE + ΔPE = W_non-conservative) links forces directly to displacement.',
+        domainGuard: 'Check sign conventions along the line of motion, units (N, kg, m/s), and whether resistance or friction acts.',
+        recommendedId: 'newton',
+        strategyChoices: [
+          { id: 'newton', label: 'Resolve forces (ΣF = ma) and link acceleration with kinematics' },
+          { id: 'energy', label: 'Apply Work–Energy balance (initial energy + net work = final energy)' },
+          { id: 'avg-trap', label: 'Divide a single force by mass without accounting for opposing forces or angles' }
+        ],
+        validStrategyIds: ['newton', 'energy'],
+        methods: [
+          {
+            id: 'newton',
+            name: 'Method A · Force resolution & kinematics (ΣF = ma)',
+            whenBest: 'Essential when elapsed time t or internal tension/normal reaction forces are requested.',
+            tradeOff: 'Requires tracking signs and intermediate acceleration even if only speed vs distance is needed.',
+            steps: primarySteps
+          },
+          {
+            id: 'energy',
+            name: 'Method B · Energy & work accounting (scalar balance)',
+            whenBest: 'Bypasses acceleration and time completely when connecting speeds, heights, and displacements — even on curved paths.',
+            tradeOff: 'Cannot directly give elapsed time t or vector force directions without returning to ΣF = ma.',
+            steps: [
+              { math: 'Identify initial and final kinetic & potential energies (½mv², mgh)', explanation: 'Choose a consistent zero-height reference level.' },
+              { math: 'Account for work done by driving or resistive forces (W = F·s)', explanation: 'Non-conservative work changes total mechanical energy.' },
+              { math: 'Solve ½mv² − ½mu² + mgΔh = W_net for the target scalar', explanation: 'Verify dimensions (Joules = N·m = kg·m²/s²) and physical sign.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (group === 'Statistics' || kind === 'distribution' || /^9709-[56]\.|^9231-4\./.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Target probability / parameter',
+        linkingPrinciple: 'Every probability distribution conserves total probability ΣP = 1; choosing direct enumeration vs the complement 1 − P(E′) changes workload dramatically.',
+        domainGuard: 'Confirm independence vs without-replacement updates, discrete boundary inequalities (< vs ≤), and tail direction.',
+        recommendedId: 'direct',
+        strategyChoices: [
+          { id: 'direct', label: 'Model the target event directly using the governing distribution or conditional rule' },
+          { id: 'complement', label: 'Compute the simpler complementary event / tail and subtract from 1' },
+          { id: 'add-trap', label: 'Add marginal probabilities without checking overlap or conditioning' }
+        ],
+        validStrategyIds: ['direct', 'complement'],
+        methods: [
+          {
+            id: 'direct',
+            name: 'Method A · Direct probability / distribution rule',
+            whenBest: 'Best when only 1–2 outcomes or a single left-tail Z-lookup are needed.',
+            tradeOff: 'Becomes tedious when an event spans many discrete values (“at least one”).',
+            steps: primarySteps
+          },
+          {
+            id: 'complement',
+            name: 'Method B · Complementary event & symmetry check',
+            whenBest: 'Cuts multi-case sums (“at least one”, upper Normal tails 1 − Φ(z)) down to a single term.',
+            tradeOff: 'Watch discrete boundaries carefully: P(X ≥ k) = 1 − P(X ≤ k − 1), not 1 − P(X ≤ k).',
+            steps: [
+              { math: 'Partition the sample space into Event E and Complement E′', explanation: 'Check whether boundary values belong to E or E′.' },
+              { math: 'Evaluate P(E′) using symmetry or the single excluded case', explanation: 'For continuous Normal variables, P(Z > z) = 1 − Φ(z) = Φ(−z).' },
+              { math: 'Recover P(E) = 1 − P(E′) and verify 0 ≤ P(E) ≤ 1', explanation: 'Cross-check against the shaded region on the distribution graph.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    if (kind === 'vectors' || kind === 'complex' || /9709-3\.[79]|9231-1\.[234]|9231-2\.2/.test(sec)) {
+      return {
+        target: problem.answers?.map(a => a.label).join(' and ') || 'Geometric / algebraic target',
+        linkingPrinciple: 'Coordinate algebra computes exact components while geometric invariants (modulus, argument, determinant, projection) expose global structure.',
+        domainGuard: 'Check quadrant of arg(z), order of matrix multiplication (AB ≠ BA), and independent parameters on separate lines.',
+        recommendedId: 'algebraic',
+        strategyChoices: [
+          { id: 'algebraic', label: 'Work in Cartesian components (x, y, z or a + bi) and equate matching entries' },
+          { id: 'geometric', label: 'Use polar / invariant form (r·e^{iθ}, det, dot/cross product) to read geometry directly' },
+          { id: 'commute-trap', label: 'Swap multiplication order or drop imaginary/component signs' }
+        ],
+        validStrategyIds: ['algebraic', 'geometric'],
+        methods: [
+          {
+            id: 'algebraic',
+            name: 'Method A · Component-wise algebraic formulation',
+            whenBest: 'Cleanest for additions, linear combinations, and solving simultaneous coordinate intersections.',
+            tradeOff: 'Hides rotations, area-scaling factors, and angles until extra trig is applied.',
+            steps: primarySteps
+          },
+          {
+            id: 'geometric',
+            name: 'Method B · Geometric invariant / polar viewpoint',
+            whenBest: 'Turns powers, roots, angles, and area scaling into one-line rules (multiply moduli, add arguments, scale by |det|).',
+            tradeOff: 'Less convenient when adding two vectors or complex numbers directly.',
+            steps: [
+              { math: 'Extract magnitudes/moduli and angles/orientations from the givens', explanation: 'Inspect the vector or Argand plane before calculating.' },
+              { math: 'Apply the governing invariant (|z₁z₂|=|z₁||z₂|, a·b=|a||b|cosθ, or Area′=|det|·Area)', explanation: 'Verify orientation and principal argument range (−π, π].' },
+              { math: 'Translate back to the requested coordinate or scalar answer', explanation: 'Confirm the result agrees with the plotted diagram.' }
+            ]
+          }
+        ]
+      };
+    }
+
+    return {
+      target: problem.answers?.map(a => a.label).join(' and ') || 'Target mathematical quantity',
+      linkingPrinciple: 'Connect the given equation to the target quantity through an exact symbolic identity before substituting numbers.',
+      domainGuard: 'Track domain restrictions (radian measure, log arguments > 0, valid root intervals, and rounding only at the end).',
+      recommendedId: 'analytic',
+      strategyChoices: [
+        { id: 'analytic', label: 'Transform the governing equation symbolically first, then evaluate at the target' },
+        { id: 'structural', label: 'Anchor key landmarks (intercepts, symmetry, limiting bounds) to guide and verify the algebra' },
+        { id: 'plug-trap', label: 'Substitute an arbitrary sample number without establishing the linking relationship' }
+      ],
+      validStrategyIds: ['analytic', 'structural'],
+      methods: [
+        {
+          id: 'analytic',
+          name: 'Method A · Exact symbolic derivation',
+          whenBest: 'Gives exact expressions, handles arbitrary parameters, and exposes algebraic cancellation.',
+          tradeOff: 'A single sign or factor slip can hide silently unless cross-checked against the graph.',
+          steps: primarySteps
+        },
+        {
+          id: 'structural',
+          name: 'Method B · Landmark & qualitative structure check',
+          whenBest: 'Essential for verifying root counts, quadrant symmetry, monotonicity, and reasonableness of magnitude.',
+          tradeOff: 'Provides bounds and sanity checks rather than high-precision decimals on its own.',
+          steps: [
+            { math: 'Check boundary values and signs at domain endpoints', explanation: 'Establishes where roots, peaks, or thresholds must lie.' },
+            { math: 'Use symmetry or monotonicity to count valid solutions', explanation: 'Prevents dropping a second root or accepting an out-of-domain branch.' },
+            { math: 'Verify your analytic answer sits inside the structural bounds', explanation: 'Reconciles symbolic work with the live curve on the left.' }
+          ]
+        }
+      ]
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar H: Dynamic Constraint-Shift / Condition Revision ("What Breaks If...?")
+  // Directly fulfils Vision §12: changes a model condition after solving and asks
+  // the learner to identify WHICH steps in the derivation break vs survive!
+  // ---------------------------------------------------------------------------
+  function buildConditionRevision(problem, seed = 1) {
+    if (!problem || !Array.isArray(problem.steps) || problem.steps.length < 3) return null;
+    const steps = problem.steps;
+    const id = String(problem.topicId || problem.id || '').toLowerCase();
+    const sec = String(problem.sectionId || problem.section || '');
+    const group = String(problem.group || '');
+    const kind = String(problem.scene?.kind || '');
+    const byMatch = rx => steps.filter(s => rx.test(`${s.id} ${s.math} ${s.explanation}`.toLowerCase())).map(s => s.id);
+
+    if (id === 'quadratic' || (/^9709-1\.1$/.test(sec) && byMatch(/stationary|concavity|h″|maximum/).length >= 1)) {
+      const broken = steps
+        .filter((s, idx) => idx > 0 && /stationary|concavity|h″|= 0|maximum|peak|vertex|evaluate|substitute/.test(`${s.id} ${s.math} ${s.explanation}`.toLowerCase()))
+        .map(s => s.id);
+      const brokenIds = broken.length ? broken : steps.slice(1).map(s => s.id);
+      const survivingIds = steps.filter(s => !brokenIds.includes(s.id)).map(s => s.id);
+      return {
+        id: 'rev-domain-clip',
+        title: 'Condition shift: Restrict the flight window',
+        changedCondition: 'Suppose the controller cuts power early so the model only applies on 0 ≤ t ≤ 1 s (strictly before the turning point).',
+        prompt: 'Which steps from your original solution no longer locate the maximum height under this restricted domain? Select every step that breaks or stops answering the question.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'The derivative formula h′(t) still holds and proves h′(t) > 0 across all of [0, 1]. Because no stationary point lies inside [0, 1], the maximum shifts to the right boundary t = 1 s!',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: the interior stationary point lies outside [0, 1], so solving h′(t) = 0 and evaluating there no longer gives the constrained maximum.'
+            : 'Survives: differentiating h(t) is still valid and shows h′(t) > 0 on [0, 1], pointing to the boundary t = 1.'
+        ]))
+      };
+    }
+
+    if (id === 'intersections') {
+      const brokenIds = byMatch(/factor|roots|domain/);
+      const finalBroken = brokenIds.length ? brokenIds : steps.slice(2).map(s => s.id);
+      const survivingIds = steps.filter(s => !finalBroken.includes(s.id)).map(s => s.id);
+      return {
+        id: 'rev-no-roots',
+        title: 'Condition shift: Lower the straight guide below tangency',
+        changedCondition: 'Suppose the straight guide is shifted downward until the rearranged quadratic has negative discriminant (b² − 4ac < 0).',
+        prompt: 'Select every step in the original reasoning that breaks once the discriminant becomes negative.',
+        brokenStepIds: finalBroken,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'Equating y-values and rearranging to a standard quadratic still hold, but real linear factorisation and real roots vanish — you instead report b² − 4ac < 0 ⇒ 0 real intersections.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          finalBroken.includes(s.id)
+            ? 'Breaks: with b² − 4ac < 0 there are no real factors or real crossing coordinates.'
+            : 'Survives: setting the two y-descriptions equal and collecting terms is still how you test for intersections.'
+        ]))
+      };
+    }
+
+    if (group === 'Mechanics' || kind === 'force' || /^9709-4\.|^9231-3\./.test(sec)) {
+      const survivingIds = [steps[0].id];
+      const brokenIds = steps.slice(1).map(s => s.id);
+      return {
+        id: 'rev-friction',
+        title: 'Condition shift: Add kinetic friction μ > 0',
+        changedCondition: 'Suppose the smooth track is replaced by a rough surface with constant opposing friction F_r = μR > 0.',
+        prompt: 'Which steps in your original frictionless derivation must be revised once resistive work / friction enters the system?',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: 'Keep the initial setup/parameters, then subtract friction F_r in ΣF = ma (or subtract resistive work F_r·s from mechanical energy) before solving for acceleration, velocity, or final state.',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? 'Breaks: net force or conserved mechanical energy changes once opposing friction removes momentum/energy.'
+            : 'Survives: identifying the given system parameters and governing coordinate frame remains the starting point.'
+        ]))
+      };
+    }
+
+    if (group === 'Statistics' || kind === 'distribution' || /^9709-[56]\.|^9231-4\./.test(sec)) {
+      const isCond = id === 'probability' || /without replacement|conditional/i.test(`${problem.title} ${problem.assumptions} ${problem.story}`);
+      const brokenIds = steps.slice(1).map(s => s.id);
+      const survivingIds = [steps[0].id];
+      return {
+        id: 'rev-stats-assumption',
+        title: isCond ? 'Condition shift: Replace the first item before drawing again' : 'Condition shift: Flip to the complementary tail / event',
+        changedCondition: isCond
+          ? 'Suppose the first drawn item IS placed back into the pool before the second draw (independent draws with replacement).'
+          : 'Suppose the question instead asks for the complementary probability (the opposite side of the threshold).',
+        prompt: 'Select every step in the original reasoning whose numerical expression must change under this new condition.',
+        brokenStepIds: brokenIds,
+        survivingStepIds: survivingIds,
+        adaptedStrategy: isCond
+          ? 'The first draw probability is unchanged, but the denominator no longer drops by 1 on the second draw: P(B|A) becomes P(B), simplifying to independent multiplication.'
+          : 'The initial standardisation or model setup survives, while the final lookup/combination flips via the complement rule P(E′) = 1 − P(E).',
+        stepReasons: Object.fromEntries(steps.map(s => [
+          s.id,
+          brokenIds.includes(s.id)
+            ? (isCond ? 'Breaks: the conditional second-stage denominator and combined product change when items are replaced.' : 'Breaks: this evaluation uses the original event direction and must be complemented.')
+            : 'Survives: the first-stage setup / standardisation remains the exact foundation.'
+        ]))
+      };
+    }
+
+    const graph = buildDependencyGraph(problem);
+    const rootIds = graph.nodes.filter(n => n.requires.length === 0).map(n => n.id);
+    const downstreamIds = graph.nodes.filter(n => n.requires.length > 0).map(n => n.id);
+    const survivingIds = rootIds.length && downstreamIds.length ? rootIds : [steps[0].id];
+    const brokenIds = rootIds.length && downstreamIds.length ? downstreamIds : steps.slice(1).map(s => s.id);
+    return {
+      id: 'rev-structural-shift',
+      title: 'Condition shift: Double the target threshold / scaling parameter',
+      changedCondition: 'Suppose a key input or boundary constraint in the model doubles while the governing formula stays the same.',
+      prompt: 'Trace the dependency chain: which steps remain structurally valid (governing definitions/relationships), and which evaluated steps must be recomputed?',
+      brokenStepIds: brokenIds,
+      survivingStepIds: survivingIds,
+      adaptedStrategy: 'Foundational definitions and structural setup survive intact; every downstream step that depends on substituted numbers or boundary conditions must be re-evaluated in dependency order.',
+      stepReasons: Object.fromEntries(steps.map(s => [
+        s.id,
+        brokenIds.includes(s.id)
+          ? 'Must revise: this downstream step depends on earlier substituted values or boundary conditions.'
+          : 'Survives: this foundational setup establishes the governing mathematical relationship before boundary substitution.'
+      ]))
+    };
+  }
+
+  function verifyConditionRevision(revision, selectedStepIds) {
+    if (!revision) return { ok: false, kind: 'invalid', message: 'No condition revision active.' };
+    const selected = new Set(Array.isArray(selectedStepIds) ? selectedStepIds : []);
+    if (!selected.size) {
+      return {
+        ok: false,
+        kind: 'incomplete',
+        hits: [],
+        missed: revision.brokenStepIds.slice(),
+        falsePositives: [],
+        message: 'Select at least one step that breaks or must change under the new condition before checking.'
+      };
+    }
+    const brokenSet = new Set(revision.brokenStepIds);
+    const hits = revision.brokenStepIds.filter(id => selected.has(id));
+    const missed = revision.brokenStepIds.filter(id => !selected.has(id));
+    const falsePositives = [...selected].filter(id => !brokenSet.has(id));
+    const ok = missed.length === 0 && falsePositives.length === 0;
+    let message;
+    if (ok) {
+      message = `Exact structural diagnosis! You pinpointed all ${hits.length} step${hits.length === 1 ? '' : 's'} that break and preserved what stays invariant. ${revision.adaptedStrategy}`;
+    } else if (missed.length && falsePositives.length) {
+      message = `Partially right (${hits.length}/${revision.brokenStepIds.length} broken steps caught): you missed ${missed.length} step${missed.length === 1 ? ' that breaks' : 's that break'} and flagged ${falsePositives.length} step${falsePositives.length === 1 ? ' that actually still holds' : 's that actually still hold'}.`;
+    } else if (missed.length) {
+      message = `Good start (${hits.length}/${revision.brokenStepIds.length}), but ${missed.length} more downstream step${missed.length === 1 ? '' : 's'} also break once that condition changes.`;
+    } else {
+      message = `You caught every broken step, but ${falsePositives.length} selected step${falsePositives.length === 1 ? '' : 's'} actually still survive as valid groundwork!`;
+    }
+    return {
+      ok,
+      kind: ok ? 'exact' : 'partial',
+      hits,
+      missed,
+      falsePositives,
+      errorCode: ok ? null : 'condition-revision',
+      message
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pillar I: Active ICAP Step Principle / Justification Check (Vision §3)
+  // Prevents passive number-matching in Arrange/Select/Complete by letting the
+  // learner actively identify WHY a key step holds mathematically.
+  // ---------------------------------------------------------------------------
+  function buildStepJustificationChallenge(problem, seed = 1) {
+    if (!problem || !Array.isArray(problem.steps) || problem.steps.length < 2) return null;
+    const steps = problem.steps;
+    const candidates = steps.filter(s => Array.isArray(s.requires) && s.requires.length > 0 && s.explanation);
+    const pool = candidates.length ? candidates : steps.filter(s => s.explanation);
+    if (!pool.length) return null;
+    const r = rng(hashSeed(seed) ^ 0x62c1);
+    const target = pool[Math.floor(r() * pool.length)];
+    const otherSteps = steps.filter(s => s.id !== target.id && s.explanation && s.explanation !== target.explanation);
+    const distractors = [];
+    for (const s of shuffle(otherSteps, hashSeed(seed) ^ 0x19d3)) {
+      if (distractors.length < 2) {
+        distractors.push({ id: `wrong-${s.id}`, label: s.explanation, correct: false });
+      }
+    }
+    if (distractors.length < 2) {
+      distractors.push({
+        id: 'wrong-coincidence',
+        label: 'Because the numbers on the previous line look similar, regardless of the governing law.',
+        correct: false
+      });
+    }
+    const options = shuffle([
+      { id: 'correct', label: target.explanation, correct: true },
+      ...distractors
+    ], hashSeed(seed) ^ 0x88f1);
+    return {
+      stepId: target.id,
+      stepMath: target.math,
+      prompt: `Why is the step “${target.math}” mathematically justified here?`,
+      options,
+      correctId: 'correct',
+      requiresIds: target.requires || []
+    };
+  }
+
+  function verifyStepJustification(challenge, choiceId) {
+    if (!challenge || !choiceId) return { ok: false, message: 'Choose a mathematical justification first.' };
+    const ok = choiceId === challenge.correctId;
+    const correctOpt = challenge.options.find(o => o.id === challenge.correctId);
+    return {
+      ok,
+      message: ok
+        ? `Spot on — that causal principle is what makes “${challenge.stepMath}” valid (not just matching repeated symbols).`
+        : `Not quite — that explains a different stage. Here, “${challenge.stepMath}” holds because: ${correctOpt?.label || ''}`
     };
   }
 
   // ---------------------------------------------------------------------------
   // Pillar F: Crisp XSS-Safe Semantic Math Typesetter
   // Escapes HTML first, then formats superscripts, subscripts, square roots,
-  // clean inline fractions, and Greek / calculus operators.
+  // clean inline fractions (with non-breaking parenthesized groups), and symbols.
   // ---------------------------------------------------------------------------
   function formatMathHTML(input) {
     const raw = String(input ?? '');
@@ -3346,6 +4010,8 @@
     out = out.replace(/\b(d[²2]?[a-zA-Z]?)\s*\/\s*(d[a-zA-Z][²2]?)\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
     out = out.replace(/\[([^\[\]]+)\]\s*\/\s*([a-zA-Z0-9]+)\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
     out = out.replace(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/g, '<span class="m-frac"><span class="m-num">$1</span><span class="m-den">$2</span></span>');
+    // Keep parenthesised fractions like (3/2) atomic so '(' never orphans on a line break
+    out = out.replace(/\((<span class="m-frac">[\s\S]*?<\/span>)\)/g, '<span class="m-group">($1)</span>');
     // Square roots: sqrt(expr) or √(expr) or √2
     out = out.replace(/(?:sqrt|√)\(([^()]+)\)/g, '<span class="m-sqrt"><span class="m-rad">√</span><span class="m-radicand">$1</span></span>');
     out = out.replace(/√([a-zA-Z0-9]+)/g, '<span class="m-sqrt"><span class="m-rad">√</span><span class="m-radicand">$1</span></span>');
@@ -3377,6 +4043,9 @@
     buildProofChallenge, verifyProofBuilder,
     buildSynopticInvestigation, verifySynopticInvestigation,
     buildMindsEyeChallenge, verifyMindsEye,
+    buildStrategicComparison,
+    buildConditionRevision, verifyConditionRevision,
+    buildStepJustificationChallenge, verifyStepJustification,
     formatMathHTML,
     extractStepVisualCue,
     hashSeed, rng, shuffle, shuffleSteps, validateOrder, checkAnswers,
